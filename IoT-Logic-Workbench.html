@@ -1,0 +1,3886 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>智能传感器仿真系统 - 逻辑编辑器与历史面板强化版 v3.0</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+    <!-- Chart.js for history line chart -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <style>
+
+        /* 动态状态文本样式 */
+        .dynamic-status-text {
+            flex: 1;
+            text-align: right;
+            font-size: 0.85rem;
+            color: var(--warning);
+            padding-right: 10px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* 缩小系统状态区域默认高度 */
+        .status {
+            min-height: 70px !important; /* 从136px改为60px */
+            max-height: 70px !important; /* 默认折叠状态高度 */
+        }
+
+        /* 展开时的高度（按需调整） */
+        .status:not(.collapsed) {
+            min-height: 120px !important;
+            max-height: 200px !important; /* 限制最大高度 */
+        }
+
+        /* 调整状态面板内边距，进一步缩小占用 */
+        .status {
+            padding: 8px 12px 10px !important;
+        }
+
+        .status-header {
+            margin-bottom: 6px !important;
+        }
+
+        .status p {
+            min-height: auto !important;
+            margin-bottom: 6px !important;
+            font-size: 0.85rem !important;
+            line-height: 1.4 !important;
+        }
+
+        .log {
+            font-size: 0.8rem !important;
+            padding: 6px !important;
+            /* 核心修复：限制最大高度 + 自动滚动 */
+            max-height: 100px !important;
+            overflow-y: auto !important;
+            /* 保持原有样式 */
+            height: auto !important;
+            opacity: 1 !important;
+
+        }
+
+        :root {
+            --primary: #2b255e;
+            --secondary: #5b1538;
+            --accent: #50aef3;
+            --warning: #ffcc33;
+            --danger: #ff6b6b;
+            --success: #ffd24d;
+            --info: #52b7ff;
+            --dark: #180812;
+            --light: #f4f7fb;
+            --panel: rgba(71, 11, 19, .84);
+            --panel2: rgba(95, 27, 18, .88);
+            --line: rgba(255, 255, 255, .1);
+            --surface: #4f1a15;
+            --surface-2: #6c4331;
+            --control: #525862;
+            --control-dark: #434850
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        body {
+            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+            background: radial-gradient(circle at 12% 10%, rgba(93, 88, 180, .55), transparent 22%),
+            radial-gradient(circle at 84% 8%, rgba(236, 83, 39, .52), transparent 26%),
+            radial-gradient(circle at 82% 100%, rgba(255, 184, 52, .55), transparent 20%),
+            linear-gradient(135deg, #2f2a67 0%, #6b1b42 52%, #f28c1b 100%);
+            color: var(--light);
+            min-height: 100vh;
+            padding: 14px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at center, rgba(255, 255, 255, .05), transparent 62%);
+            opacity: .55;
+            pointer-events: none;
+        }
+
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(255, 255, 255, .03), transparent 22%, transparent 78%, rgba(255, 200, 80, .08));
+            pointer-events: none;
+        }
+
+        .header {
+            text-align: center;
+            padding: 2px 18px 18px;
+            margin-bottom: 12px;
+            border-radius: 18px;
+            background: linear-gradient(180deg, rgba(40, 8, 27, .72), rgba(48, 10, 16, .62));
+            border: 1px solid rgba(255, 255, 255, .08);
+            box-shadow: 0 16px 36px rgba(0, 0, 0, .28);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .header::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .06), transparent);
+            pointer-events: none;
+        }
+
+        .header h1 {
+            font-size: 2.2rem;
+            color: var(--warning);
+            text-shadow: 0 0 16px rgba(255, 204, 51, .24);
+            background: none;
+            -webkit-background-clip: initial;
+            -webkit-text-fill-color: initial;
+            margin-bottom: 6px
+        }
+
+        .header p {
+            opacity: .88;
+            color: #d6d9e4;
+            letter-spacing: .04em
+        }
+
+        .ops-bar {
+            display: grid;
+            grid-template-columns:repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .ops-chip {
+            background: linear-gradient(180deg, rgba(55, 14, 28, .72), rgba(74, 21, 14, .64));
+            border: 1px solid rgba(255, 255, 255, .08);
+            border-radius: 14px;
+            padding: 10px 12px;
+            box-shadow: 0 10px 22px rgba(0, 0, 0, .2);
+        }
+
+        .ops-chip strong {
+            display: block;
+            font-size: .8rem;
+            color: #5fc0ff;
+            letter-spacing: .12em;
+            margin-bottom: 4px;
+        }
+
+        .ops-chip span {
+            color: #d9dde8;
+            font-size: .84rem;
+            line-height: 1.5;
+        }
+
+        .container {
+            display: flex;
+            height: calc(100vh - 292px);
+            gap: 14px
+        }
+
+        /* 左侧库 */
+       /* .library {
+            width: 20%;
+            background: linear-gradient(180deg, rgba(53, 10, 22, .9), rgba(78, 18, 12, .84));
+            border-radius: 14px;
+            padding: 14px;
+            box-shadow: 0 14px 30px rgba(0, 0, 0, .3);
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, .08);
+            height: calc(100vh - 240px) !important;
+        }*/
+        /* ————————————————————————————————
+   全新左侧元件库 · 原创高级UI
+———————————————————————————————— */
+      /*20260423 标记：徐彦超修改部分*/
+        /* ————————————————————————————————
+   全新左侧元件库 · 原创高级UI
+———————————————————————————————— */
+        /* 左侧折叠容器 —— 零变形终极方案 */
+        /* —————————— 左侧折叠 · 终极完美版 —————————— */
+
+
+        /* 左侧元件库 — 整体自动上下滚动（完美兼容折叠） */
+        .library {
+            max-height: 100% !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            padding-right: 4px !important;
+        }
+
+        /* 美化滚动条（不突兀、好看） */
+        .library::-webkit-scrollbar {
+            width: 6px;
+        }
+        .library::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 6px;
+        }
+        .library::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.1);
+        }
+
+        .left-sidebar {
+            position: relative;
+            width: 20%;         /* 原来的宽度 */
+            height: 100%;
+            flex-shrink: 0;
+            transition: all 0.32s ease;
+        }
+
+        /* 折叠后：宽度变0 → 中间自动撑满 */
+        .left-sidebar.collapsed {
+            width: 0;
+        }
+
+        .left-sidebar.collapsed .library {
+            opacity: 0;
+            visibility: hidden;
+            overflow: hidden;
+        }
+
+        /* 折叠按钮 —— 永远不消失，贴在右侧边 */
+        .left-sidebar-btn {
+            position: absolute;
+            right: 9px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 26px;
+            height: 52px;
+            background: #3a1a3a;
+            border: 1px solid rgba(255,255,255,0.1);
+            color: #fff;
+            border-radius: 0 10px 10px 0;
+            z-index: 9999;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            transition: all 0.25s ease;
+        }
+        .left-sidebar-btn:hover {
+            background: #5a2a5a;
+        }
+        .left-sidebar.collapsed .left-sidebar-btn i {
+            transform: rotate(180deg);
+        }
+
+      /*  .library {
+            width: 20%;
+            background: linear-gradient(180deg, rgba(33,11,26,0.97), rgba(44,12,22,0.95));
+            border-radius: 16px;
+            padding: 16px 12px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+            overflow-y: auto;
+            border: 1px solid rgba(255,255,255,0.06);
+            height: calc(100vh - 240px) !important;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }*/
+
+        /* 库头部 */
+        .lib-header {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 12px 10px;
+            margin-bottom: 4px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.05);
+            font-size: 0.95rem;
+            color: #72d5ff;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            position: relative;
+        }
+        .lib-header i {
+            font-size: 1.1rem;
+        }
+        .lib-version {
+            position: absolute;
+            right: 10px;
+            font-size: 0.7rem;
+            color: #a0b4c8;
+            opacity: 0.8;
+        }
+
+        /* 折叠分组 */
+        .lib-section {
+            background: rgba(255,255,255,0.02);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.04);
+            margin-bottom: 7px !important;
+        }
+        .lib-section-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 14px;
+            cursor: pointer;
+            user-select: none;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #e3ecf7;
+            background: rgba(255,255,255,0.04);
+            transition: background 0.2s;
+        }
+        .lib-section-head:hover {
+            background: rgba(255,255,255,0.07);
+        }
+        .lib-section-head i:first-child {
+            color: #5fc7ff;
+            font-size: 0.9rem;
+            width: 16px;
+            text-align: center;
+        }
+        .lib-section-head .arrow {
+            margin-left: auto;
+            font-size: 0.75rem;
+            color: #9cb8d8;
+            transition: transform 0.25s;
+        }
+        .lib-section-head.collapsed .arrow {
+            transform: rotate(-90deg);
+        }
+
+        /* 内容区（已修复滚动条） */
+        .lib-section-body {
+            padding: 10px 8px;
+            display: block;
+            max-height: 300px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+        .lib-section-head.collapsed + .lib-section-body {
+            display: none;
+        }
+
+        /* 网格布局 */
+        .lib-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+
+        /* 元件按钮 · 全新原创样式 */
+        .lib-item {
+            background: linear-gradient(180deg, rgba(42,14,28,0.96), rgba(26,7,16,0.96));
+            border-radius: 12px;
+            padding: 12px 6px 10px;
+            text-align: center;
+            cursor: grab;
+            transition: all 0.22s ease;
+            border: 1px solid rgba(255,255,255,0.05);
+            user-select: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            position: relative;
+            overflow: hidden;
+        }
+        .lib-item::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.03), transparent);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .lib-item:hover {
+            transform: translateY(-3px);
+            background: linear-gradient(180deg, rgba(52,16,34,0.98), rgba(36,9,22,0.98));
+            box-shadow: 0 0 0 1px rgba(80,174,243,0.2), 0 8px 20px rgba(0,0,0,0.25);
+        }
+        .lib-item:hover::before {
+            opacity: 1;
+        }
+
+        /* 图标容器 */
+        .item-icon {
+            width: 42px;
+            height: 42px;
+            margin: 0 auto 8px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            background: rgba(255,255,255,0.06);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+            position: relative;
+        }
+        .lib-item span {
+            font-size: 0.82rem;
+            color: #e8f5ff;
+            font-weight: 500;
+        }
+
+        /* 类型配色（保持原有逻辑） */
+        .lib-item[data-subtype="temperature"] .item-icon { color: #ff9c69; background: rgba(255, 156, 105, .14) }
+        .lib-item[data-subtype="humidity"] .item-icon { color: #7ed6ff; background: rgba(126, 214, 255, .14) }
+        .lib-item[data-subtype="pressure"] .item-icon { color: #d2b6ff; background: rgba(210, 182, 255, .14) }
+        .lib-item[data-subtype="light"] .item-icon { color: #ffd75f; background: rgba(255, 215, 95, .16) }
+        .lib-item[data-subtype="smoke"] .item-icon { color: #c8ced8; background: rgba(200, 206, 216, .14) }
+        .lib-item[data-subtype="water"] .item-icon { color: #7dc7ff; background: rgba(125, 199, 255, .14) }
+        .lib-item[data-subtype="magnetic"] .item-icon { color: #91e2a7; background: rgba(145, 226, 167, .14) }
+        .lib-item[data-subtype="bulb"] .item-icon { color: #ffd75f; background: rgba(255, 215, 95, .16) }
+        .lib-item[data-subtype="buzzer"] .item-icon { color: #ff8c8c; background: rgba(255, 140, 140, .14) }
+        .lib-item[data-subtype="fan"] .item-icon { color: #d9e5f2; background: rgba(217, 229, 242, .14) }
+        .lib-item[data-subtype="pump"] .item-icon { color: #7dd3fc; background: rgba(125, 211, 252, .14) }
+        .lib-item[data-subtype="airbag"] .item-icon { color: #ffb4a2; background: rgba(255, 180, 162, .14) }
+        .lib-item[data-subtype="motor"] .item-icon { color: #b7c7db; background: rgba(183, 199, 219, .14) }
+        .lib-item[data-subtype="curtain"] .item-icon { color: #d4c4ff; background: rgba(212, 196, 255, .14) }
+        .lib-item[data-subtype="control"] .item-icon { color: #68beff; background: rgba(104, 190, 255, .14) }
+
+        .library h2 {
+            text-align: center;
+            margin-bottom: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, .08);
+            color: #58bbff;
+            font-size: 1.05rem;
+            letter-spacing: .08em
+        }
+
+        .lib-group {
+            margin-top: 8px
+        }
+
+        .lib-group h3 {
+            font-size: .83rem;
+            opacity: .88;
+            margin: 12px 4px 8px;
+            color: #d0d8ea;
+            text-transform: uppercase;
+            letter-spacing: .12em
+        }
+
+        .library-items {
+            display: grid;
+            grid-template-columns:repeat(2, minmax(90px, 1fr));
+            gap: 10px
+        }
+
+        .item {
+            background: linear-gradient(180deg, rgba(40, 12, 18, .96), rgba(24, 7, 11, .96));
+            border-radius: 14px;
+            padding: 12px 8px 10px;
+            text-align: center;
+            cursor: grab;
+            transition: .22s;
+            border: 1px solid rgba(255, 255, 255, .05);
+            user-select: none;
+            box-shadow: 0 8px 14px rgba(0, 0, 0, .16);
+        }
+
+        .item:hover {
+            transform: translateY(-3px);
+            background: linear-gradient(180deg, rgba(48, 15, 22, .98), rgba(28, 8, 12, .98));
+            box-shadow: 0 0 0 1px rgba(80, 174, 243, .18), 0 10px 18px rgba(0, 0, 0, .22);
+        }
+
+        .item i {
+            font-size: 1.35rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px;
+            height: 40px;
+            margin: 0 auto 8px;
+            color: #68beff;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, .06);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+        }
+
+        .item span {
+            font-size: .84rem;
+            color: #e8f5ff
+        }
+
+        .item[data-subtype="temperature"] i {
+            color: #ff9c69;
+            background: rgba(255, 156, 105, .14)
+        }
+
+        .item[data-subtype="humidity"] i {
+            color: #7ed6ff;
+            background: rgba(126, 214, 255, .14)
+        }
+
+        .item[data-subtype="pressure"] i {
+            color: #d2b6ff;
+            background: rgba(210, 182, 255, .14)
+        }
+
+        .item[data-subtype="light"] i {
+            color: #ffd75f;
+            background: rgba(255, 215, 95, .16)
+        }
+
+        .item[data-subtype="smoke"] i {
+            color: #c8ced8;
+            background: rgba(200, 206, 216, .14)
+        }
+
+        .item[data-subtype="water"] i {
+            color: #7dc7ff;
+            background: rgba(125, 199, 255, .14)
+        }
+
+        .item[data-subtype="magnetic"] i {
+            color: #91e2a7;
+            background: rgba(145, 226, 167, .14)
+        }
+
+        .item[data-subtype="bulb"] i {
+            color: #ffd75f;
+            background: rgba(255, 215, 95, .16)
+        }
+
+        .item[data-subtype="buzzer"] i {
+            color: #ff8c8c;
+            background: rgba(255, 140, 140, .14)
+        }
+
+        .item[data-subtype="fan"] i {
+            color: #d9e5f2;
+            background: rgba(217, 229, 242, .14)
+        }
+
+        .item[data-subtype="pump"] i {
+            color: #7dd3fc;
+            background: rgba(125, 211, 252, .14)
+        }
+
+        .item[data-subtype="airbag"] i {
+            color: #ffb4a2;
+            background: rgba(255, 180, 162, .14)
+        }
+
+        .item[data-subtype="motor"] i {
+            color: #b7c7db;
+            background: rgba(183, 199, 219, .14)
+        }
+
+        .item[data-subtype="curtain"] i {
+            color: #d4c4ff;
+            background: rgba(212, 196, 255, .14)
+        }
+
+        .item[data-subtype="control"] i {
+            color: #68beff;
+            background: rgba(104, 190, 255, .14)
+        }
+
+        /* 工作区 */
+        .workspace {
+            flex: 1;
+            min-width: 0;
+            background: linear-gradient(180deg, rgba(30, 7, 16, .84), rgba(86, 23, 14, .78));
+            border-radius: 14px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 16px 34px rgba(0, 0, 0, .32);
+            border: 1px solid rgba(255, 255, 255, .08);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 调整工作区整体布局，释放画布空间 */
+        .workspace {
+            height: calc(100vh - 240px) !important; /* 从292px改为220px，进一步释放高度 */
+            display: flex;
+            flex-direction: column;
+        }
+
+        .workspace::before {
+            content: "交互沙盘";
+            position: absolute;
+            top: 14px;
+            left: 16px;
+            z-index: 3;
+            padding: 6px 10px;
+            border-radius: 999px;
+            background: rgba(31, 9, 17, .78);
+            border: 1px solid rgba(255, 255, 255, .08);
+            color: #58bbff;
+            font-size: .78rem;
+            letter-spacing: .1em;
+            box-shadow: 0 0 14px rgba(62, 243, 255, .08);
+        }
+
+        /*        .workspace-canvas{
+            position:relative;
+            width:100%;
+            flex:1;
+            min-height:0;
+            overflow-y:auto;
+            overflow-x:auto;
+            background:
+                    linear-gradient(180deg, rgba(35,7,13,.96), rgba(45,9,11,.92));
+        }*/
+
+        /* 修复画布滚动 + 支持动态高度/宽度 */
+        .workspace-canvas {
+            position: relative;
+            width: 100%;
+            flex: 1;
+            /* 允许滚动 */
+            overflow-y: auto !important;
+            overflow-x: auto !important;
+            /* 移除固定高度限制，支持动态扩展 */
+            min-height: unset !important;
+            height: auto !important;
+            /* 增加最小宽度，避免压缩 */
+            min-width: 100%;
+            /* 滚动条样式优化（可选） */
+            scrollbar-width: thin;
+            scrollbar-color: rgba(80, 174, 243, .3) transparent;
+        }
+
+
+        /* 画布内部元素超出时允许自动扩展 */
+        #workspace-canvas {
+            position: relative;
+            min-height: 100%;
+            /* 增加内边距，避免元件贴边 */
+            padding: 20px;
+        }
+
+        /* 拖拽元件的容器支持自动扩展宽度/高度 */
+      /*  .dropped-item {
+            position: absolute;
+            !* 保留原有样式，新增z-index确保层级 *!
+            z-index: 10;
+
+        }*/
+
+        .workspace-canvas::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 84px;
+            background: linear-gradient(180deg, transparent, rgba(255, 184, 52, .06)),
+            repeating-linear-gradient(90deg, rgba(80, 174, 243, .2) 0 2px, transparent 2px 16px, rgba(255, 184, 52, .12) 16px 18px, transparent 18px 32px);
+            opacity: .22;
+            pointer-events: none;
+        }
+
+        .workspace-canvas::after {
+            content: "拖入元件 -> 连接端口 -> 点击开始仿真 -> 观察执行器与历史曲线";
+            position: absolute;
+            top: 14px;
+            right: 16px;
+            z-index: 3;
+            padding: 7px 12px;
+            border-radius: 999px;
+            font-size: .78rem;
+            color: #dbe3ef;
+            background: rgba(31, 9, 17, .78);
+            border: 1px solid rgba(255, 255, 255, .08);
+            box-shadow: none;
+            pointer-events: none;
+        }
+
+        .dropped-item {
+            /* 果冻柔和光泽 */
+            backdrop-filter: blur(0px);
+            position: absolute;
+            width: 132px;
+            min-height: 110px;
+            /*background: linear-gradient(180deg, rgba(42, 9, 15, 0.96), rgba(14, 4, 6, 0.96));*/
+            background: linear-gradient(155deg, #ffe3f0, #e6f4ff, #f9fdff);
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 6px;
+            cursor: grab;
+            box-shadow: 0 14px 22px rgba(0, 0, 0, .24);
+            border: 1px solid rgba(255, 255, 255, .06);
+            transition: box-shadow .2s, transform .2s;
+            z-index: 10;
+            user-select: none
+        }
+
+
+        /* 图标颜色（马卡龙柔和色） */
+        .dropped-item i {
+            font-size: 1.8rem;
+            margin-bottom: 6px;
+            color: #7fa4ff !important;
+        }
+
+        /* 选中状态（果冻粉） */
+        .dropped-item.selected {
+            outline: 2px dashed #a78bfa;
+            outline-offset: 2px;
+            border-color: #a78bfa;
+            box-shadow: 0 0 0 2px rgba(167,139,250,0.25), 0 0 22px rgba(167,139,250,0.3);
+        }
+
+        /* 激活状态（果冻蓝） */
+        .dropped-item.active {
+            outline: none;
+            outline-offset: 2px;
+            border-color: #22d3ee;
+            box-shadow: 0 0 0 2px rgba(34,211,238,0.25), 0 0 22px rgba(34,211,238,0.3);
+        }
+
+        .dropped-item:hover {
+           /* box-shadow: 0 0 0 1px rgba(80, 174, 243, .18), 0 14px 22px rgba(0, 0, 0, .3)*/
+            /*transform: translateY(-3px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+            border-color: rgba(255, 255, 255, 0.6);*/
+            transform: translateY(-3px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.12);
+        }
+
+
+        .dropped-item span.name {
+            /*font-size: .9rem;
+            text-align: center;
+            padding: 0 6px;
+            color: #66E3A0FF*/
+
+            color: #555 !important;
+            font-weight: 500;
+        }
+
+        .dropped-item span.name[contenteditable="true"] {
+            outline: 1px dashed #fff;
+            border-radius: 6px
+        }
+
+        .dropped-item .badge {
+            position: absolute;
+            top: 5px;
+            right: 6px;
+            font-size: .68rem;
+            padding: 2px 6px;
+            border-radius: 999px;
+            background: rgba(66, 70, 80, .8);
+            border: 1px solid rgba(255, 255, 255, .08);
+            color: #dce4ee
+        }
+
+        .spark-wrap {
+            width: 100px;
+            height: 26px;
+            background: rgba(22, 5, 9, .7);
+            border-radius: 8px;
+            margin-top: 4px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, .05)
+        }
+
+        .spark-wrap canvas {
+            width: 100px;
+            height: 26px
+        }
+
+
+
+        .fan-icon-container {
+            position: relative;
+            width: 100%;
+            height: 40px;
+            margin-bottom: 6px
+        }
+
+        .fan-icon {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2rem;
+            color: #68beff
+        }
+
+        .fan-spinning {
+            animation: fanSpin 1s linear infinite;
+            display: inline-block
+        }
+
+        @keyframes fanSpin {
+            0% {
+                transform: translate(-50%, -50%) rotate(0)
+            }
+            100% {
+                transform: translate(-50%, -50%) rotate(360deg)
+            }
+        }
+
+        /* 多端口 */
+        .connection-point {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            z-index: 15;
+            cursor: pointer;
+            box-shadow: 0 0 8px currentColor, 0 0 16px currentColor;
+            border: 1px solid rgba(255, 255, 255, .22)
+        }
+
+        .connection-point[data-io="out"] {
+            outline: 2px solid rgba(255, 255, 255, .1)
+        }
+
+        .connection-point:hover {
+            transform: scale(1.25)
+        }
+
+        .port-analog {
+            background: #f6b93b;
+            color: #f6b93b
+        }
+
+        .port-control {
+            background: #78e08f;
+            color: #78e08f
+        }
+
+        .port-invalid {
+            background: #ff5252 !important;
+            color: #ff5252 !important;
+            box-shadow: 0 0 10px #ff5252
+        }
+
+        .wire {
+            position: absolute;
+            height: 4px;
+            background: linear-gradient(90deg, #52b7ff, #ffb84d);
+            box-shadow: 0 0 10px rgba(80, 174, 243, .28);
+            transform-origin: 0 0;
+            z-index: 5;
+            border-radius: 3px
+        }
+
+        .wire.active-wire {
+            background: linear-gradient(90deg, #52b7ff, #ffcc33);
+            box-shadow: 0 0 12px rgba(80, 174, 243, .55), 0 0 18px rgba(255, 204, 51, .24)
+        }
+
+        .wire::after {
+            content: '';
+            position: absolute;
+            right: -8px;
+            top: -4px;
+            border-left: 10px solid #52b7ff;
+            border-top: 6px solid transparent;
+            border-bottom: 6px solid transparent;
+            filter: drop-shadow(0 0 6px rgba(80, 174, 243, .4))
+        }
+
+        .pulse-dot {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            box-shadow: 0 0 10px currentColor, 0 0 18px currentColor;
+            z-index: 6;
+            pointer-events: none
+        }
+
+        .drag-info {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 1.03rem;
+            color: rgba(234, 239, 247, .82);
+            text-align: center;
+            pointer-events: none;
+            line-height: 1.85;
+            padding: 18px 24px;
+            border-radius: 14px;
+            border: 1px dashed rgba(255, 255, 255, .08);
+            background: rgba(34, 7, 12, .55);
+            box-shadow: 0 14px 24px rgba(0, 0, 0, .2)
+        }
+
+        .drag-info::before {
+            content: "快速开始";
+            display: block;
+            margin-bottom: 8px;
+            color: #5fc0ff;
+            letter-spacing: .14em;
+            font-size: .82rem;
+            text-transform: uppercase;
+        }
+
+        .workspace-status {
+            margin: 0 12px 12px;
+            flex: 0 0 220px;
+            min-height: 220px;
+        }
+
+        /* 右侧控制面板 */
+        .control-panel {
+            width: 28%;
+            background: linear-gradient(180deg, rgba(83, 27, 16, .88), rgba(68, 18, 14, .84));
+            border-radius: 14px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 14px 30px rgba(0, 0, 0, .28);
+            overflow: auto;
+            border: 1px solid rgba(255, 255, 255, .08);
+            height: calc(100vh - 240px) !important;
+
+        }
+
+        .control-panel h2 {
+            text-align: center;
+            margin-bottom: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, .08);
+            color: #58bbff;
+            font-size: 1.05rem;
+            letter-spacing: .08em
+        }
+
+        .panel-lead {
+            margin: -2px 0 12px;
+            padding: 10px 12px;
+            background: rgba(106, 69, 48, .34);
+            border: 1px solid rgba(255, 255, 255, .06);
+            border-radius: 12px;
+            color: #d7dbe5;
+            font-size: .84rem;
+            line-height: 1.6;
+        }
+
+        .panel-lead strong {
+            color: #5fc0ff
+        }
+
+        .btn {
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: none;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: #1f4f92;
+            transition: transform .18s, filter .18s, box-shadow .18s;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, .18);
+            font-size: .92rem;
+            font-weight: 600
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            filter: brightness(.92);
+            box-shadow: 0 10px 18px rgba(0, 0, 0, .24)
+        }
+
+        .btn:active {
+            transform: translateY(0)
+        }
+
+        .btn:disabled {
+            background: #4f5a6d;
+            color: #aab3c3;
+            cursor: not-allowed;
+            box-shadow: none;
+            filter: grayscale(1)
+        }
+
+        .btn.green {
+            background: linear-gradient(180deg, #8cd367, #19a104)
+        }
+
+        .btn.orange {
+            background: linear-gradient(180deg, #ffca62, #eeac2d);
+            color: #4b2c00
+        }
+
+        .btn.gray {
+            background: linear-gradient(180deg, #7a8088, #5d636b)
+        }
+
+        .btn.purple {
+            background: linear-gradient(180deg, #8d6bff, #6f52dd)
+        }
+
+        .btn.pink {
+            background: linear-gradient(180deg, #5aaeff, #458fd2)
+        }
+
+        .btn.red {
+            background: linear-gradient(180deg, #ff8d8d, #e36767)
+        }
+
+        .btn.blue {
+            background: linear-gradient(180deg, #5aaeff, #458fd2)
+        }
+
+
+        .row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+            flex-wrap: wrap
+        }
+
+        .panel-section {
+            background: linear-gradient(180deg, rgba(108, 67, 49, .55), rgba(90, 56, 40, .48));
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 10px;
+            border: 1px solid rgba(255, 255, 255, .05)
+        }
+
+        .panel-section h3 {
+            font-size: .92rem;
+            color: #58bbff;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            letter-spacing: .04em
+        }
+
+        .kv {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 6px 0
+        }
+
+        .kv label {
+            width: 92px;
+            font-size: .88rem;
+            color: #edf1f7
+        }
+
+        .kv input[type="range"] {
+            flex: 1
+        }
+
+        .kv .val {
+            width: 56px;
+            text-align: right;
+            font-size: .92rem;
+            color: var(--warning);
+            text-shadow: 0 0 10px rgba(255, 204, 51, .18);
+            font-weight: 700
+        }
+
+        .switch {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 6px 0;
+            font-size: .9rem
+        }
+
+        .switch input {
+            transform: scale(1.1);
+            accent-color: #50aef3
+        }
+
+        .status {
+            margin-top: 8px;
+            padding: 12px 12px 14px;
+            border-left: none;
+            border-bottom: 3px solid #50aef3;
+            background: linear-gradient(180deg, rgba(108, 67, 49, .55), rgba(90, 56, 40, .48));
+            border-radius: 12px;
+            font-size: .95rem;
+            position: relative;
+            overflow: hidden;
+            min-height: 136px;
+            max-height: 42vh;
+            transition: min-height .2s ease;
+        }
+
+        .status::before {
+            content: "";
+            position: absolute;
+            top: 16px;
+            right: 14px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #474c55;
+            box-shadow: 0 0 10px rgba(0, 0, 0, .24);
+            animation: ledPulse 2s ease-in-out infinite;
+        }
+
+        .status-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+            padding-right: 24px;
+        }
+
+        .status-header h3 {
+            margin-bottom: 0;
+            flex: 1;
+        }
+
+        .status-resizer {
+            height: 10px;
+            margin: -4px 0 6px;
+            cursor: ns-resize;
+            position: relative;
+        }
+
+        .status-resizer::before {
+            content: "";
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 72px;
+            height: 4px;
+            transform: translate(-50%, -50%);
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .18);
+        }
+
+        .status-toggle {
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, .08);
+            color: #d9e4f2;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background .18s ease, transform .18s ease;
+        }
+
+        .status-toggle:hover {
+            background: rgba(255, 255, 255, .14);
+            transform: translateY(-1px);
+        }
+
+        .status p {
+            line-height: 1.6;
+            padding-right: 30px;
+            margin-bottom: 10px;
+            min-height: 50px
+        }
+
+        .log {
+            height: 100%;
+            max-height: none;
+            overflow: auto;
+            background: rgba(64, 40, 28, .55);
+            border-radius: 10px;
+            padding: 8px;
+            font-size: .84rem;
+            border: 1px solid rgba(255, 255, 255, .05);
+            color: #e5eaf2;
+            transition: max-height .2s ease, opacity .2s ease, margin-top .2s ease
+        }
+
+        .status.collapsed {
+            min-height: 56px;
+            max-height: 56px;
+        }
+
+        .status.collapsed p {
+            margin-bottom: 0;
+            min-height: auto;
+        }
+
+        .status.collapsed .status-resizer {
+            display: none;
+        }
+
+        /*日志区域最多显示 100px 高度（大概 6~8 行）
+超出后自动出现滚动条，可以上下滑动查看所有日志
+折叠状态完全隐藏，不会占用空间
+底部提示文字永远不会被遮挡
+系统状态整体高度保持紧凑，画布空间更大*/
+        .status.collapsed .log {
+            max-height: 0;
+            height: 0;
+            opacity: 0;
+            padding-top: 0;
+            padding-bottom: 0;
+            margin-top: 0;
+            overflow: hidden;
+            border-width: 0;
+        }
+
+        .status.collapsed .status-toggle i {
+            transform: rotate(180deg);
+        }
+
+        @keyframes ledPulse {
+            0%, 100% {
+                transform: scale(1);
+                opacity: .85
+            }
+            50% {
+                transform: scale(1.2);
+                opacity: 1
+            }
+        }
+
+        /* 彩屑 */
+        .confetti {
+            position: absolute;
+            width: 6px;
+            height: 10px;
+            opacity: .9;
+            z-index: 50;
+            pointer-events: none
+        }
+
+        /* 逻辑编辑器弹窗 */
+        /* 逻辑编辑器弹窗 */
+        .modal{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; z-index:100}
+        .modal.open{display:flex}
+        .modal-card{width:min(820px,92vw); max-height:86vh; overflow:auto; background:#142949; border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:12px; box-shadow:0 18px 40px rgba(0,0,0,.5)}
+        .modal-header{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px}
+        .modal-title{font-size:1.05rem; color:#a8d8ff}
+        .modal-body{display:grid; gap:10px}
+ /*       .rule-block{background:rgba(0,0,0,.25); border:1px dashed rgba(255,255,255,.15); padding:10px; border-radius:10px}
+        .rule-line{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0}
+        .rule-line select,.rule-line input[type="number"], .rule-line input[type="text"]{padding:6px 8px; border-radius:6px; border:1px solid rgba(255,255,255,.15); background:#0e203f; color:#fff}
+        .tag{display:inline-flex; align-items:center; gap:6px; padding:3px 8px; border-radius:20px; background:rgba(255,255,255,.08); font-size:.85rem}
+        .rule-list .rule-item{display:flex; align-items:center; justify-content:space-between; padding:6px 8px; border-radius:8px; background:rgba(255,255,255,.06); margin:6px 0}
+        .rule-item .meta{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+
+*/
+        .rule-block {
+            background: rgba(30, 7, 12, .42);
+            border: 1px dashed rgba(255, 255, 255, .08);
+            padding: 10px;
+            border-radius: 12px
+        }
+
+        .rule-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin: 6px 0
+        }
+
+        .rule-line select, .rule-line input[type="number"], .rule-line input[type="text"] {
+            padding: 7px 9px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, .08);
+            background: rgba(25, 8, 12, .88);
+            color: #fff
+        }
+
+        .tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 9px;
+            border-radius: 999px;
+            background: rgba(80, 174, 243, .08);
+            font-size: .85rem;
+            border: 1px solid rgba(80, 174, 243, .12)
+        }
+
+        .rule-list .rule-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 10px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, .04);
+            margin: 6px 0;
+            border: 1px solid rgba(255, 255, 255, .05)
+        }
+
+        .rule-item .meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap
+        }
+
+        /* 历史面板Canvas容器 */
+        .history-wrap {
+            background: linear-gradient(180deg, rgba(66, 39, 28, .6), rgba(50, 31, 23, .72)),
+            linear-gradient(0deg, rgba(80, 174, 243, .08) 1px, transparent 1px) 0 0 / 100% 34px;
+            border-radius: 12px;
+            padding: 10px;
+            border: 1px solid rgba(255, 255, 255, .05);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03);
+            position: relative;
+        }
+
+        .history-wrap::before {
+            content: "";
+            position: absolute;
+            left: 10px;
+            right: 10px;
+            top: 50%;
+            border-top: 1px dashed rgba(80, 174, 243, .2);
+            pointer-events: none;
+        }
+
+        .history-wrap::after {
+            content: "";
+            position: absolute;
+            left: 10px;
+            right: 10px;
+            top: 18px;
+            bottom: 18px;
+            border-left: 1px solid rgba(80, 174, 243, .08);
+            border-right: 1px solid rgba(80, 174, 243, .08);
+            pointer-events: none;
+        }
+
+        .history-tools {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 8px
+        }
+
+        .chip {
+            display: inline-flex;
+            gap: 6px;
+            align-items: center;
+            padding: 5px 9px;
+            border-radius: 999px;
+            background: rgba(80, 174, 243, .08);
+            font-size: .82rem;
+            border: 1px solid rgba(80, 174, 243, .1);
+            color: #e4edf7
+        }
+
+        .chip input {
+            transform: scale(1.1);
+            accent-color: #50aef3
+        }
+
+        .note {
+            opacity: .8;
+            font-size: .83rem;
+            color: #d5dae3
+        }
+
+        #historyChart {
+            filter: none
+        }
+
+        /* 火狐兼容 */
+        input[type="range"]::-moz-range-track {
+            height: 6px;
+            border-radius: 3px;
+            background: #e0e0e0;
+        }
+        input[type="range"]::-moz-range-progress {
+            background: #4695d3;
+            height: 6px;
+            border-radius: 3px;
+        }
+
+        /*整条线*/
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 999px;
+            background: #666d77;
+            border: none;
+            outline: none;
+            box-shadow: none;
+        }
+
+        /*小圆点*/
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #50aef3;
+            box-shadow: none;
+            border: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #50aef3;
+            box-shadow: none;
+            border: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-moz-range-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #666d77;
+            border: none;
+        }
+
+        .footer {
+            color: #8fa4c6
+        }
+
+        ::-webkit-scrollbar {
+            width: 9px;
+            height: 9px
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(125, 170, 255, .2);
+            border-radius: 999px
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent
+        }
+
+        @media (max-width: 1200px) {
+            .library {
+                display: none
+            }
+
+            .control-panel {
+                width: 36%
+            }
+
+            .container {
+                gap: 10px
+            }
+
+            .dropped-item {
+                width: 128px
+            }
+        }
+
+        @media (max-width: 920px) {
+            body {
+                overflow: auto
+            }
+
+            .ops-bar {
+                grid-template-columns:1fr 1fr
+            }
+
+            .container {
+                height: auto;
+                flex-direction: column
+            }
+
+            .library {
+                display: block;
+                width: 100%
+            }
+
+            .workspace {
+                min-height: 640px
+            }
+
+            .workspace-status {
+                flex-basis: 180px
+            }
+
+            .control-panel {
+                width: 40%
+            }
+
+            .workspace-canvas::after {
+                display: none
+            }
+        }
+
+        @media (max-width: 720px) {
+            .ops-bar {
+                grid-template-columns:1fr
+            }
+
+            .control-panel {
+                width: 100%
+            }
+        }
+/*202603徐彦超学习卡片*/
+
+
+        .learning-card-group {
+            display: flex;
+            gap: 8px;
+            margin-top: 6px;
+            flex-wrap: wrap;
+        }
+        .learning-item {
+            position: relative;
+            cursor: pointer;
+        }
+        .learning-item .label {
+            display: inline-block;
+            padding: 4px 10px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 12px;
+            font-size: 13px;
+            color: #fff;
+        }
+        .learning-item .tip-box {
+            position: absolute;
+            top: 30px;
+            left: 0;
+            width: 260px;
+            background: #fff;
+            color: #333;
+            padding: 10px;
+            border-radius: 6px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            font-size: 12px;
+            line-height: 1.4;
+            z-index: 999;
+            display: none;
+        }
+        .learning-item:hover .tip-box {
+            display: block;
+        }
+        .learning-item .tip-box h4 {
+            margin:0 0 4px;
+            color: #0d47a1;
+            font-size:13px;
+        }
+        .learning-item .tip-box p {
+            margin:2px 0;
+        }
+        .learning-item .tip-box small {
+            color:#666;
+        }
+    </style>
+
+    <style>
+        .learning-item:hover .tip-box {
+            display: block !important;
+        }
+    </style>
+</head>
+<body>
+<div class="header" style="position: relative; overflow: visible; background: linear-gradient(135deg, #fdd9e4 0%, #d6e6ff 50%, #ffffff 100%); padding: 14px 20px; border-radius: 16px; margin: 0 0 10px 0; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border: 1px solid rgba(255,255,255,0.3); box-sizing: border-box;">
+    <h1 style="margin: 0; font-size: 20px; color: #5B6BD1; font-weight: 700; letter-spacing: 0.5px;">
+        <i class="fas fa-microchip"></i> 智联"芯"世界——轻量化智能传感器逻辑仿真平台
+    </h1>
+
+    <div class="tag-bar" style="display: flex; gap: 8px; margin-top: 8px; width: 100%; box-sizing: border-box;">
+        <div class="tag-item" data-modal="modal1" style="flex: 1; text-align: center; padding: 6px 0; background: #FFC2D1; color: #785964; border-radius: 12px; font-size: 13px; cursor: pointer; transition: 0.2s; font-weight: 500;">模块功能先划分</div>
+        <div class="tag-item" data-modal="modal2" style="flex: 1; text-align: center; padding: 6px 0; background: #C1E3FF; color: #4A6A8D; border-radius: 12px; font-size: 13px; cursor: pointer; transition: 0.2s; font-weight: 500;">数据采集之逻辑规则</div>
+        <div class="tag-item" data-modal="modal3" style="flex: 1; text-align: center; padding: 6px 0; background: #CDB4DB; color: #5C4B70; border-radius: 12px; font-size: 13px; cursor: pointer; transition: 0.2s; font-weight: 500;">数据传输之组件连接</div>
+        <div class="tag-item" data-modal="modal4" style="flex: 1; text-align: center; padding: 6px 0; background: #B7F0D6; color: #3C6B55; border-radius: 12px; font-size: 13px; cursor: pointer; transition: 0.2s; font-weight: 500;">数据可视化之历史折线图</div>
+        <div class="tag-item" data-modal="modal5" style="flex: 1; text-align: center; padding: 6px 0; background: #FFF2CC; color: #8A6D3B; border-radius: 12px; font-size: 13px; cursor: pointer; transition: 0.2s; font-weight: 500;">数据反馈与控制</div>
+    </div>
+
+    <div class="floating-window" id="modal1" data-color="#FFC2D1" style="display:none;position:fixed;top:120px;left:50px;width:380px;min-width:380px;max-width:580px;background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,0.2);overflow:hidden;z-index:99999999;resize:horizontal;">
+        <div class="window-header" style="padding:10px 14px;background:#FFC2D1;color:#785964;display:flex;justify-content:space-between;align-items:center;cursor:move;">
+            <span style="font-weight:600;">第16课时｜物联模块先划分</span>
+            <button class="close-btn" style="background:none;border:none;font-size:18px;cursor:pointer;color:#785964;opacity:0.8;">&times;</button>
+        </div>
+        <div class="window-body" style="padding:16px;line-height:1.6;">
+            <p style="margin:4px 0;font-size:1em;color:#444;">✅ 使用方法：搭建传感器→控制器→执行器完整结构</p>
+            <p style="margin:4px 0;font-size:1em;color:#444;">🎯 学习目标：理解物联网四大模块组成</p>
+            <p style="margin:4px 0;font-size:0.9em;color:#888;">🔎 知识点：系统结构、模块划分、感知-控制-执行</p>
+        </div>
+    </div>
+
+    <div class="floating-window" id="modal2" data-color="#C1E3FF" style="display:none;position:fixed;top:120px;left:50px;width:380px;min-width:380px;max-width:580px;background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,0.2);overflow:hidden;z-index:99999999;resize:horizontal;">
+        <div class="window-header" style="padding:10px 14px;background:#C1E3FF;color:#4A6A8D;display:flex;justify-content:space-between;align-items:center;cursor:move;">
+            <span style="font-weight:600;">第17课时｜数据采集</span>
+            <button class="close-btn" style="background:none;border:none;font-size:18px;cursor:pointer;color:#4A6A8D;opacity:0.8;">&times;</button>
+        </div>
+        <div class="window-body" style="padding:16px;line-height:1.6;">
+            <p style="margin:4px 0;font-size:1em;color:#444;">✅ 使用方法：传感器采集温度、湿度、光照等实时数据</p>
+            <p style="margin:4px 0;font-size:1em;color:#444;">🎯 学习目标：理解数据来源与采集过程</p>
+            <p style="margin:4px 0;font-size:0.9em;color:#888;">🔎 知识点：传感器、模拟量、数据获取</p>
+        </div>
+    </div>
+
+    <div class="floating-window" id="modal3" data-color="#CDB4DB" style="display:none;position:fixed;top:120px;left:50px;width:380px;min-width:380px;max-width:580px;background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,0.2);overflow:hidden;z-index:99999999;resize:horizontal;">
+        <div class="window-header" style="padding:10px 14px;background:#CDB4DB;color:#5C4B70;display:flex;justify-content:space-between;align-items:center;cursor:move;">
+            <span style="font-weight:600;">第18课时｜数据传输</span>
+            <button class="close-btn" style="background:none;border:none;font-size:18px;cursor:pointer;color:#5C4B70;opacity:0.8;">&times;</button>
+        </div>
+        <div class="window-body" style="padding:16px;line-height:1.6;">
+            <p style="margin:4px 0;font-size:1em;color:#444;">✅ 使用方法：输出端口 → 输入端口，按规则连线</p>
+            <p style="margin:4px 0;font-size:1em;color:#444;">🎯 学习目标：理解信号流向与端口约束</p>
+            <p style="margin:4px 0;font-size:0.9em;color:#888;">🔎 知识点：数据传输、信号方向、端口规则</p>
+        </div>
+    </div>
+
+    <div class="floating-window" id="modal4" data-color="#B7F0D6" style="display:none;position:fixed;top:120px;left:50px;width:380px;min-width:380px;max-width:580px;background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,0.2);overflow:hidden;z-index:99999999;resize:horizontal;">
+        <div class="window-header" style="padding:10px 14px;background:#B7F0D6;color:#3C6B55;display:flex;justify-content:space-between;align-items:center;cursor:move;">
+            <span style="font-weight:600;">第19课时｜数据可视化与分析</span>
+            <button class="close-btn" style="background:none;border:none;font-size:18px;cursor:pointer;color:#3C6B55;opacity:0.8;">&times;</button>
+        </div>
+        <div class="window-body" style="padding:16px;line-height:1.6;">
+            <p style="margin:4px 0;font-size:1em;color:#444;">✅ 使用方法：查看历史折线图、分析数据变化趋势</p>
+            <p style="margin:4px 0;font-size:1em;color:#444;">🎯 学习目标：掌握图表呈现与数据解读</p>
+            <p style="margin:4px 0;font-size:0.9em;color:#888;">🔎 知识点：折线图、可视化、趋势分析</p>
+        </div>
+    </div>
+
+    <div class="floating-window" id="modal5" data-color="#FFF2CC" style="display:none;position:fixed;top:120px;left:50px;width:380px;min-width:380px;max-width:580px;background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,0.2);overflow:hidden;z-index:99999999;resize:horizontal;">
+        <div class="window-header" style="padding:10px 14px;background:#FFF2CC;color:#8A6D3B;display:flex;justify-content:space-between;align-items:center;cursor:move;">
+            <span style="font-weight:600;">第20课时｜数据反馈有方法</span>
+            <button class="close-btn" style="background:none;border:none;font-size:18px;cursor:pointer;color:#8A6D3B;opacity:0.8;">&times;</button>
+        </div>
+        <div class="window-body" style="padding:16px;line-height:1.6;">
+            <p style="margin:4px 0;font-size:1em;color:#444;">✅ 使用方法：观察执行状态 → 优化控制规则</p>
+            <p style="margin:4px 0;font-size:1em;color:#444;">🎯 学习目标：形成感知—判断—执行—反馈闭环</p>
+            <p style="margin:4px 0;font-size:0.9em;color:#888;">🔎 知识点：反馈控制、智能调节</p>
+        </div>
+    </div>
+</div>
+
+<div class="ops-bar">
+    <div class="ops-chip"><strong>STEP 01</strong><span>从左侧拖入传感器、控制模块和执行器。</span></div>
+    <div class="ops-chip"><strong>STEP 02</strong><span>点击彩色端口完成连线，注意输入输出方向。</span></div>
+    <div class="ops-chip"><strong>STEP 03</strong><span>调整阈值或打开规则编辑器，设置触发条件。</span></div>
+    <div class="ops-chip"><strong>STEP 04</strong><span>开始仿真并点击触发按钮，观察执行器与历史曲线。</span></div>
+</div>
+<div class="container">
+    <!-- 左侧元件库 -->
+    <!--<aside class="library">
+        <h2><i class="fas fa-toolbox"></i> 元件库</h2>
+        <div class="lib-group">
+            <h3>传感器</h3>
+            <div class="library-items">
+                <div class="item" draggable="true" data-category="sensor" data-subtype="temperature"
+                     data-name="温度传感器"><i class="fas fa-temperature-high"></i><span>温度</span></div>
+                <div class="item" draggable="true" data-category="sensor" data-subtype="humidity"
+                     data-name="湿度传感器"><i class="fas fa-droplet"></i><span>湿度</span></div>
+                <div class="item" draggable="true" data-category="sensor" data-subtype="pressure"
+                     data-name="压力传感器"><i class="fas fa-gauge-high"></i><span>压力</span></div>
+                <div class="item" draggable="true" data-category="sensor" data-subtype="light" data-name="光敏传感器"><i
+                        class="fas fa-sun"></i><span>光敏</span></div>
+                <div class="item" draggable="true" data-category="sensor" data-subtype="smoke" data-name="烟雾传感器"><i
+                        class="fas fa-smog"></i><span>烟雾</span></div>
+                <div class="item" draggable="true" data-category="sensor" data-subtype="water" data-name="水位传感器"><i
+                        class="fas fa-glass-water"></i><span>水位</span></div>
+                <div class="item" draggable="true" data-category="sensor" data-subtype="magnetic"
+                     data-name="磁敏传感器"><i class="fas fa-magnet"></i><span>磁敏</span></div>
+            </div>
+        </div>
+        <div class="lib-group">
+            <h3>执行器</h3>
+            <div class="library-items">
+                <div class="item" draggable="true" data-category="actuator" data-subtype="bulb" data-name="灯泡"><i
+                        class="fas fa-lightbulb"></i><span>灯泡</span></div>
+                <div class="item" draggable="true" data-category="actuator" data-subtype="buzzer" data-name="蜂鸣器"><i
+                        class="fas fa-bell"></i><span>蜂鸣器</span></div>
+                <div class="item" draggable="true" data-category="actuator" data-subtype="fan" data-name="风扇"><i
+                        class="fas fa-fan"></i><span>风扇</span></div>
+                <div class="item" draggable="true" data-category="actuator" data-subtype="pump" data-name="水泵"><i
+                        class="fas fa-pump-soap"></i><span>水泵</span></div>
+                <div class="item" draggable="true" data-category="actuator" data-subtype="airbag" data-name="气囊"><i
+                        class="fas fa-air-freshener"></i><span>气囊</span></div>
+                <div class="item" draggable="true" data-category="actuator" data-subtype="motor" data-name="马达"><i
+                        class="fas fa-cogs"></i><span>马达</span></div>
+                <div class="item" draggable="true" data-category="actuator" data-subtype="curtain" data-name="窗帘"><i
+                        class="fas fa-border-style"></i><span>窗帘</span></div>
+            </div>
+        </div>
+        <div class="lib-group">
+            <h3>其他</h3>
+            <div class="library-items">
+                <div class="item" draggable="true" data-category="other" data-subtype="control" data-name="控制模块"><i
+                        class="fas fa-microchip"></i><span>控制模块</span></div>
+            </div>
+        </div>
+    </aside>-->
+    <!-- 20260423新增左侧可折叠侧边栏 -->
+
+    <div class="left-sidebar">
+        <button class="sidebar-btn"><i class="fas fa-chevron-right"></i></button>
+        <aside class="library">
+        <div class="lib-header">
+            <i class="fas fa-cube"></i>
+            <span>智能元件库</span>
+            <div class="lib-version">v4.1</div>
+        </div>
+
+        <div class="lib-section">
+            <div class="lib-section-head" data-toggle="section-sensor">
+                <i class="fas fa-microchip"></i>
+                <span>传感器模块</span>
+                <i class="fas fa-chevron-down arrow"></i>
+            </div>
+            <div class="lib-section-body" id="section-sensor">
+                <div class="lib-grid">
+                    <div class="lib-item" draggable="true" data-category="sensor" data-subtype="temperature" data-name="温度传感器">
+                        <div class="item-icon"><i class="fas fa-temperature-high"></i></div>
+                        <span>温度</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="sensor" data-subtype="humidity" data-name="湿度传感器">
+                        <div class="item-icon"><i class="fas fa-droplet"></i></div>
+                        <span>湿度</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="sensor" data-subtype="pressure" data-name="压力传感器">
+                        <div class="item-icon"><i class="fas fa-gauge-high"></i></div>
+                        <span>压力</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="sensor" data-subtype="light" data-name="光敏传感器">
+                        <div class="item-icon"><i class="fas fa-sun"></i></div>
+                        <span>光敏</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="sensor" data-subtype="smoke" data-name="烟雾传感器">
+                        <div class="item-icon"><i class="fas fa-smog"></i></div>
+                        <span>烟雾</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="sensor" data-subtype="water" data-name="水位传感器">
+                        <div class="item-icon"><i class="fas fa-glass-water"></i></div>
+                        <span>水位</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="sensor" data-subtype="magnetic" data-name="磁敏传感器">
+                        <div class="item-icon"><i class="fas fa-magnet"></i></div>
+                        <span>磁敏</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="lib-section">
+            <div class="lib-section-head" data-toggle="section-actuator">
+                <i class="fas fa-gears"></i>
+                <span>执行器模块</span>
+                <i class="fas fa-chevron-down arrow"></i>
+            </div>
+            <div class="lib-section-body" id="section-actuator">
+                <div class="lib-grid">
+                    <div class="lib-item" draggable="true" data-category="actuator" data-subtype="bulb" data-name="灯泡">
+                        <div class="item-icon"><i class="fas fa-lightbulb"></i></div>
+                        <span>灯泡</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="actuator" data-subtype="buzzer" data-name="蜂鸣器">
+                        <div class="item-icon"><i class="fas fa-bell"></i></div>
+                        <span>蜂鸣器</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="actuator" data-subtype="fan" data-name="风扇">
+                        <div class="item-icon"><i class="fas fa-fan"></i></div>
+                        <span>风扇</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="actuator" data-subtype="pump" data-name="水泵">
+                        <div class="item-icon"><i class="fas fa-pump-soap"></i></div>
+                        <span>水泵</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="actuator" data-subtype="airbag" data-name="气囊">
+                        <div class="item-icon"><i class="fas fa-air-freshener"></i></div>
+                        <span>气囊</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="actuator" data-subtype="motor" data-name="马达">
+                        <div class="item-icon"><i class="fas fa-cogs"></i></div>
+                        <span>马达</span>
+                    </div>
+                    <div class="lib-item" draggable="true" data-category="actuator" data-subtype="curtain" data-name="窗帘">
+                        <div class="item-icon"><i class="fas fa-border-style"></i></div>
+                        <span>窗帘</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="lib-section">
+            <div class="lib-section-head" data-toggle="section-other">
+                <i class="fas fa-square"></i>
+                <span>控制模块</span>
+                <i class="fas fa-chevron-down arrow"></i>
+            </div>
+            <div class="lib-section-body" id="section-other">
+                <div class="lib-grid">
+                    <div class="lib-item" draggable="true" data-category="other" data-subtype="control" data-name="控制模块">
+                        <div class="item-icon"><i class="fas fa-microchip"></i></div>
+                        <span>控制模块</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+    </div>
+    <!-- 工作区 -->
+    <main class="workspace">
+        <div class="workspace-canvas" id="workspace-canvas">
+            <div class="drag-info" id="drag-info">
+                拖动或者点击左侧元件<br/>按照传感器-控制模块-执行器顺序摆放<br/>点击彩色端口从左到右的顺序进行连线（方向/类型需匹配）
+                拖动或者点击左侧元件<br/>按照传感器-控制模块-执行器顺序摆放<br/>点击彩色端口从左到右的顺序进行连线（方向/类型需匹配）
+            </div>
+        </div>
+
+        <div class="panel-section status workspace-status" id="status-panel">
+            <div class="status-header">
+                <h3><i class="fas fa-info-circle"></i> 系统状态</h3>
+                <!-- 新增动态状态文本容器 -->
+                <div id="dynamic-status-text" class="dynamic-status-text"></div>
+                <button class="status-toggle" id="status-toggle" type="button" title="展开或收起日志">
+                    <i class="fas fa-chevron-up"></i>
+                </button>
+            </div>
+            <p id="status-text">仿真准备就绪... 请添加元件并连接电路</p>
+            <div class="log" id="log"></div>
+        </div>
+    </main>
+
+    <!-- 控制面板 -->
+    <aside class="control-panel">
+        <h2><i class="fas fa-sliders"></i> 控制面板</h2>
+        <div class="panel-lead"><strong>操作提示：</strong>先点击 <strong>开始仿真</strong>，再使用
+            <strong>触发传感器</strong> 或 <strong>自动演示</strong>，最后观察状态区和历史曲线变化。
+        </div>
+
+        <div class="panel-section">
+            <div class="row">
+                <button class="btn green" id="start-sim"><i class="fas fa-play"></i> 运行仿真程序</button>
+                <button class="btn gray" id="step-btn"><i class="fas fa-forward-step"></i></button>
+                <button class="btn purple" id="auto-demo"><i class="fas fa-wand-magic-sparkles"></i> 自动演示</button>
+                <button class="btn orange" id="reset-sim"><i class="fas fa-undo"></i> 重置</button>
+            </div>
+            <div class="kv">
+                <label>演示速度</label>
+                <input type="range" min="0.25" max="2" step="0.25" value="1" id="sim-speed">
+                <span class="val" id="sim-speed-val">1.00x</span>
+            </div>
+            <div class="row">
+                <label class="btn blue" style="cursor:pointer">
+                    <i class="fas fa-file-import"></i> 导入程序
+                    <input type="file" id="import-file" accept="application/json" style="display:none">
+                </label>
+                <button class="btn blue" id="export-json"><i class="fas fa-file-export"></i> 导出程序</button>
+                <button class="btn gray" id="delete-selected"><i class="fas fa-trash"></i> 删除选中元件</button>
+            </div>
+        </div>
+
+        <div class="panel-section">
+            <h3><i class="fas fa-gauge"></i> 传感器阈值</h3>
+            <div class="kv"><label>温度(°C)</label><input type="range" min="0" max="100" value="30" id="th-temperature"><span
+                    class="val" id="val-temperature">30</span></div>
+            <div class="kv"><label>湿度(%)</label><input type="range" min="0" max="100" value="60"
+                                                         id="th-humidity"><span class="val" id="val-humidity">60</span>
+            </div>
+            <div class="kv"><label>光照(lux)</label><input type="range" min="0" max="1000" value="200"
+                                                           id="th-light"><span class="val" id="val-light">200</span>
+            </div>
+            <div class="kv"><label>水位(cm)</label><input type="range" min="0" max="200" value="100" id="th-water"><span
+                    class="val" id="val-water">100</span></div>
+            <div class="kv"><label>压力(kPa)</label><input type="range" min="0" max="200" value="80"
+                                                           id="th-pressure"><span class="val"
+                                                                                  id="val-pressure">80</span></div>
+            <div class="kv"><label>烟雾(ppm)</label><input type="range" min="0" max="500" value="150"
+                                                           id="th-smoke"><span class="val" id="val-smoke">150</span>
+            </div>
+            <div class="kv"><label>磁敏(T)</label><input type="range" min="0" max="10" value="3" id="th-magnetic"><span
+                    class="val" id="val-magnetic">3</span></div>
+            <div class="switch"><input type="checkbox" id="snap-grid" checked><label for="snap-grid">吸附网格</label>
+            </div>
+            <div class="switch"><input type="checkbox" id="enable-pulse" checked><label
+                    for="enable-pulse">显示数据连接动画</label></div>
+            <div class="switch"><input type="checkbox" id="enable-sound" checked><label
+                    for="enable-sound">开启声音反馈</label></div>
+            <div class="kv"><label>去抖(ms)</label><input type="range" min="0" max="1000" step="50" value="200"
+                                                          id="debounce"><span class="val" id="debounce-val">200</span>
+            </div>
+            <div class="kv"><label>迟滞带(%)</label><input type="range" min="0" max="30" step="1" value="10"
+                                                           id="hysteresis"><span class="val"
+                                                                                 id="hysteresis-val">10%</span></div>
+        </div>
+
+        <div class="panel-section">
+            <h3><i class="fas fa-bolt"></i> 触发传感器</h3>
+            <div class="row">
+                <button class="btn purple" data-trigger="temperature"><i class="fas fa-temperature-high"></i> 温度
+                </button>
+                <button class="btn purple" data-trigger="humidity"><i class="fas fa-tint"></i> 湿度</button>
+                <button class="btn purple" data-trigger="light"><i class="fas fa-sun"></i> 光敏</button>
+                <button class="btn purple" data-trigger="water"><i class="fas fa-faucet"></i> 水位</button>
+            </div>
+            <div class="row">
+                <button class="btn purple" data-trigger="pressure"><i class="fas fa-weight-hanging"></i> 压力</button>
+
+
+                <button class="btn purple" data-trigger="smoke"><i class="fas fa-smog"></i> 烟雾</button>
+                <button class="btn purple" data-trigger="magnetic"><i class="fas fa-magnet"></i> 磁敏</button>
+            </div>
+        </div>
+
+        <div class="panel-section">
+            <h3><i class="fas fa-diagram-project"></i> 可视化逻辑编辑器</h3>
+            <div class="row">
+                <button class="btn green" id="open-logic"><i class="fas fa-code-branch"></i> 打开编辑器</button>
+
+                <button class="btn blue" id="export-rules"><i class="fas fa-file-export"></i> 导出规则</button>
+                <label class="btn blue" style="cursor:pointer"><i class="fas fa-file-import"></i> 导入规则<input
+                        type="file" id="import-rules-file" accept="application/json" style="display:none"></label>
+                <button class="btn gray" id="eval-rules"><i class="fas fa-vial"></i> 测试规则</button>
+
+            </div>
+            <div class="note">💡小贴示：系统始终以最新采集的数据作为判断依据；激活仿真后，可实时观察控制闭环。</div>
+        </div>
+
+        <div class="panel-section">
+            <h3><i class="fas fa-chart-line"></i> 历史数据面板</h3>
+            <div class="history-tools">
+                <span class="chip"><input type="checkbox" class="series-toggle" data-series="temperature" checked> 温度</span>
+                <span class="chip"><input type="checkbox" class="series-toggle" data-series="humidity"
+                                          checked> 湿度</span>
+                <span class="chip"><input type="checkbox" class="series-toggle" data-series="light"> 光照</span>
+                <span class="chip"><input type="checkbox" class="series-toggle" data-series="water"> 水位</span>
+
+                <span class="chip"><input type="checkbox" class="series-toggle" data-series="pressure"> 压力</span>
+                              <span class="chip"><input type="checkbox" class="series-toggle" data-series="smoke"> 烟雾</span>
+                <span class="chip"><input type="checkbox" class="series-toggle" data-series="magnetic"> 磁敏</span>
+            </div>
+            <div class="row">
+                <button class="btn blue" id="export-chart-png"><i class="fas fa-image"></i> 导出图片</button>
+                <button class="btn blue" id="export-chart-csv"><i class="fas fa-table"></i> 导出文本</button>
+                <button class="btn red" id="clear-history"><i class="fas fa-eraser"></i> 清空历史</button>
+            </div>
+            <div class="history-wrap">
+                <canvas id="historyChart" height="180"></canvas>
+            </div>
+            <div class="note">💡 小贴士：点击上方图例可自由切换视图；系统将记录最近 60 组动态数据。</div>
+        </div>
+
+    </aside>
+</div>
+
+<div class="footer" style="text-align:center; padding:55px; font-size:.85rem; opacity:.75">
+   智联"芯"世界-轻量化智能传感器逻辑仿真系统 v4.1 | 2026年 | 新版界面UI交互设计
+</div>
+
+
+
+<div class="modal" id="logic-help-modal">
+    <div class="modal-card" style="width:min(560px,92vw)">
+        <div class="modal-header">
+            <div class="modal-title"><i class="fas fa-circle-info"></i> 逻辑编辑器使用提示</div>
+            <div class="row" style="margin:0">
+                <button class="btn gray" id="close-logic-help"><i class="fas fa-xmark"></i> 我知道了</button>
+            </div>
+        </div>
+        <div class="modal-body">
+            <div class="rule-block">
+                <div class="note" style="font-size:.92rem; line-height:1.9; opacity:1">
+                    第一次使用时，可以按照这个顺序操作：<br>
+                    1. 在画布中先放入 <b>传感器</b>、<b>控制模块</b> 和 <b>执行器</b><br>
+                    2. 用彩色端口完成连线，再点击 <b>开始仿真</b><br>
+                    3. 打开逻辑编辑器，添加“如果...那么...”规则<br><br>
+                    示例：<br>
+                    如果 <b>温度 &gt; 30</b>，那么启动 <b>风扇</b>，强度设置为 <b>80%</b>。<br>
+                    添加完成后，可点击右侧“测试规则”或返回主界面触发传感器查看效果。
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- 逻辑编辑器弹窗 -->
+<div class="modal" id="logic-modal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <div class="modal-title"><i class="fas fa-code-branch"></i> IF-THEN 逻辑规则编辑器</div>
+            <div class="row" style="margin:0">
+                <button class="btn green" id="add-rule"><i class="fas fa-plus"></i> 添加规则</button>
+                <button class="btn gray" id="close-logic"><i class="fas fa-xmark"></i> 关闭</button>
+            </div>
+        </div>
+        <div class="modal-body">
+            <div class="rule-block" id="rule-builder">
+                <div class="rule-line">
+                    <span class="tag">IF</span>
+                    <div id="conditions-wrap"></div>
+                    <button class="btn purple" id="add-condition"><i class="fas fa-plus"></i> 添加条件</button>
+                    <span class="tag">组合</span>
+                    <select id="cond-logic">
+                        <option value="AND">AND（与）</option>
+                        <option value="OR">OR（或）</option>
+                    </select>
+                </div>
+                <div class="rule-line">
+                    <span class="tag">THEN</span>
+                    <label class="tag">执行器</label>
+                    <select id="action-target">
+                        <option value="bulb">灯泡</option>
+                        <option value="fan">风扇</option>
+                        <option value="buzzer">蜂鸣器</option>
+                        <option value="pump">水泵</option>
+                        <option value="motor">马达</option>
+                        <option value="curtain">窗帘</option>
+                        <option value="airbag">气囊</option>
+                    </select>
+                    <label class="tag">强度</label>
+                    <input type="range" id="action-intensity" min="0.1" max="1" step="0.05" value="0.8" style="width:160px">
+                    <span id="action-intensity-val" class="tag">80%</span>
+                    <input type="text" id="rule-note" placeholder="备注（可选）" style="flex:1">
+                </div>
+            </div>
+            <div class="rule-list" id="rule-list"></div>
+            <div class="note">💡小贴士：规则判断机制：始终以当前瞬时读数为准；触发后锁定 1s 响应时长，防止信号回跳导致重复执行。</div>
+        </div>
+    </div>
+</div>
+
+
+<script>
+
+    // ================= 全局与配置 =================
+    let currentDragData = null;
+    let components = []; // {id, category, type, x, y, element, status, value, spark}
+    let connections = {}; // 无向，用于显示/删除
+    let wires = []; // 有向线: {element, fromComp, toComp, fromPortPid, toPortPid, dtype}
+    let adjFrom = {}; // 有向邻接: compId -> [compId...]
+    let simulationActive = false;
+    let tempConnectionLine = null;
+    let connectionStartPoint = null; // DOM port element
+    let selectedId = null;
+
+    const canvas = document.getElementById('workspace-canvas');
+    const dragInfo = document.getElementById('drag-info');
+    const statusText = document.getElementById('status-text');
+    const logEl = document.getElementById('log');
+
+    // 交互参数
+    let speedMul = 1;
+    let snapToGrid = true;
+    let enablePulse = true;
+    let enableSound = true;
+    let debounceMs = 200;
+    let hysteresisPct = 10;
+    const lastTriggerTime = {};   // type -> timestamp
+    const lastState = {};         // type -> boolean
+    const lastSensorValues = {};  // type -> latest numeric value
+
+    // 分步执行
+    let currentSteps = [];
+    let stepIndex = 0;
+    let autoPlayTimer = null;
+
+    // 规则引擎
+    let rules = []; // {id, enabled, conditions:[{type,op,val}], logic:'AND'|'OR', action:{target, intensity}, cooldownUntil:0}
+    let logicHelpSeen = false;
+
+    // 历史数据/图表
+    const MAX_HISTORY_POINTS = 60;
+    let chart = null;
+    let chartLabels = []; // 时间字符串
+    const historySeries = {}; // type -> array of (number|null)
+    const chartSeriesOrder = ['temperature', 'humidity', 'pressure', 'light', 'water', 'smoke', 'magnetic'];
+
+    // 传感器元数据
+    const sensorMeta = {
+        temperature: {name: '温度', unit: '°C', icon: 'fas fa-temperature-high', max: 100, color: '#ff5252'},
+        humidity: {name: '湿度', unit: '%', icon: 'fas fa-droplet', max: 100, color: '#00bcd4'},
+        pressure: {name: '压力', unit: 'kPa', icon: 'fas fa-gauge-high', max: 200, color: '#ab47bc'},
+        light: {name: '光照', unit: 'lux', icon: 'fas fa-sun', max: 1000, color: '#ffd54f'},
+        water: {name: '水位', unit: 'cm', icon: 'fas fa-glass-water', max: 200, color: '#4dd0e1'},
+        smoke: {name: '烟雾', unit: 'ppm', icon: 'fas fa-smog', max: 500, color: '#90a4ae'},
+        magnetic: {name: '磁敏', unit: 'T', icon: 'fas fa-magnet', max: 10, color: '#66bb6a'}
+    };
+    const thresholds = {temperature: 30, humidity: 60, pressure: 80, light: 200, water: 100, smoke: 150, magnetic: 3};
+
+    // 端口类型与约束
+    // sensor: analog 输出(out, right)
+    // control: analog 输入(in,left) 多端口；control 输出(out,right) 多端口
+    // actuator: control 输入(in,left)
+    const PORT_COLORS = {analog: '#f6b93b', control: '#78e08f'};
+
+    // ================ 初始化 ================
+    document.addEventListener('DOMContentLoaded', () => {
+        setupLibrary();
+        setupDnD();
+        setupControlPanel();
+        initChart();
+        setupLogicEditor();
+        addDemoSystem();
+    });
+
+    // ================ 左侧库与拖拽 ================
+    function setupLibrary() {
+        // 同时兼容旧 .item 和新 .lib-item，修复拖拽
+        document.querySelectorAll('.library .item, .library .lib-item').forEach(item => {
+            item.addEventListener('dragstart', e => {
+                const ds = item.dataset;
+                currentDragData = {
+                    category: ds.category,
+                    type: ds.subtype,
+                    name: ds.name
+                };
+                e.dataTransfer.setData('text/plain', JSON.stringify(currentDragData));
+                // 必须加，修复拖拽失效
+                e.dataTransfer.effectAllowed = "copy";
+            });
+            item.addEventListener('dragend', () => {
+                currentDragData = null;
+            });
+            // 点击也能添加元件
+            // 点击也能添加元件
+            item.addEventListener('click', () => {
+                const ds = item.dataset;
+                const x = 60 + Math.random() * (canvas.clientWidth - 220);
+                const y = 60 + Math.random() * (canvas.clientHeight - 220);
+                createComponentAt(x, y, {
+                    category: ds.category,
+                    type: ds.subtype,
+                    name: ds.name
+                });
+            });
+        });
+    }
+
+    function setupDnD() {
+        canvas.addEventListener('dragover', e => e.preventDefault());
+        canvas.addEventListener('drop', e => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left - 66;
+            const y = e.clientY - rect.top - 55;
+            let data = currentDragData;
+            if (!data) {
+                try {
+                    data = JSON.parse(e.dataTransfer.getData('text/plain'));
+                } catch (e) {
+                }
+            }
+            if (!data) return;
+            createComponentAt(x, y, data);
+        });
+    }
+
+    // ================ 控制面板 ================
+    function setupControlPanel() {
+        document.getElementById('start-sim').addEventListener('click', toggleSimulation);
+        document.getElementById('step-btn').addEventListener('click', doOneStep);
+        document.getElementById('reset-sim').addEventListener('click', resetSimulation);
+        document.getElementById('export-json').addEventListener('click', exportCircuit);
+        document.getElementById('import-file').addEventListener('change', onImportFile);
+        document.getElementById('delete-selected').addEventListener('click', deleteSelected);
+        document.getElementById('auto-demo').addEventListener('click', autoDemo);
+
+        // 速度
+        const sp = document.getElementById('sim-speed');
+        const spv = document.getElementById('sim-speed-val');
+        sp.addEventListener('input', () => {
+            speedMul = Number(sp.value);
+            spv.textContent = sp.value + 'x';
+        });
+
+        // 选项
+        const upd = () => {
+            snapToGrid = document.getElementById('snap-grid').checked;
+            enablePulse = document.getElementById('enable-pulse').checked;
+            enableSound = document.getElementById('enable-sound').checked;
+            debounceMs = Number(document.getElementById('debounce').value);
+            document.getElementById('debounce-val').textContent = debounceMs;
+            hysteresisPct = Number(document.getElementById('hysteresis').value);
+            document.getElementById('hysteresis-val').textContent = hysteresisPct + '%';
+        };
+        ['snap-grid', 'enable-pulse', 'enable-sound', 'debounce', 'hysteresis'].forEach(id => {
+            document.getElementById(id).addEventListener('input', upd);
+        });
+        upd();
+
+        // 阈值滑块
+        Object.keys(thresholds).forEach(k => {
+            const slider = document.getElementById('th-' + k);
+            const val = document.getElementById('val-' + k);
+            if (slider) {
+                slider.value = thresholds[k];
+                val.textContent = thresholds[k];
+                slider.addEventListener('input', () => {
+                    thresholds[k] = Number(slider.value);
+                    val.textContent = slider.value;
+                });
+            }
+        });
+
+        // 触发按钮
+        document.querySelectorAll('[data-trigger]').forEach(btn => {
+            btn.addEventListener('click', () => simulateChange(btn.dataset.trigger));
+        });
+
+        // 历史图开关
+        document.querySelectorAll('.series-toggle').forEach(cb => {
+            cb.addEventListener('change', () => {
+                const key = cb.dataset.series;
+                const ds = chart.data.datasets.find(d => d.id === key);
+                if (ds) {
+                    ds.hidden = !cb.checked;
+                    chart.update('none');
+                }
+            });
+        });
+
+        // 历史导出
+        document.getElementById('export-chart-png').addEventListener('click', () => {
+            try {
+                const url = chart.toBase64Image();
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'history.png';
+                a.click();
+            } catch (e) {
+            }
+        });
+        document.getElementById('export-chart-csv').addEventListener('click', exportHistoryCSV);
+        document.getElementById('clear-history').addEventListener('click', () => {
+            chartLabels.length = 0;
+            chart.data.labels = [];
+            chart.data.datasets.forEach(ds => ds.data = []);
+            Object.keys(historySeries).forEach(k => historySeries[k] = []);
+            chart.update('none');
+            toast('已清空历史');
+        });
+
+        const statusToggle = document.getElementById('status-toggle');
+        const statusPanel = document.getElementById('status-panel');
+        if (statusToggle && statusPanel) {
+            statusToggle.addEventListener('click', () => {
+                statusPanel.classList.toggle('collapsed');
+            });
+        }
+
+        // 逻辑编辑器
+        document.getElementById('open-logic').addEventListener('click', () => openLogicEditor(true));
+        document.getElementById('eval-rules').addEventListener('click', evaluateRules);
+        document.getElementById('export-rules').addEventListener('click', exportRulesJSON);
+        document.getElementById('import-rules-file').addEventListener('change', onImportRulesFile);
+    }
+
+    // ================ 状态 & 日志 ================
+    function status(msg) {
+        statusText.innerHTML = msg;
+        log('状态', msg.replace(/<[^>]+>/g, ''));
+    }
+
+    function log(type, msg) {
+        const time = new Date().toLocaleTimeString();
+        const line = document.createElement('div');
+        line.textContent = `[${time}] ${type}: ${msg}`;
+        logEl.prepend(line);
+        while (logEl.children.length > 120) logEl.removeChild(logEl.lastChild);
+    }
+
+    function toast(msg) {
+        statusText.innerHTML = msg;
+    }
+
+    // ================ 组件与端口 =================
+    function createComponentAt(x, y, data) {
+        const {category, type} = data;
+        const id = 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+
+        const el = document.createElement('div');
+        el.className = 'dropped-item';
+        el.style.left = Math.max(0, Math.min(canvas.clientWidth - 132, x)) + 'px';
+        el.style.top = Math.max(0, Math.min(canvas.clientHeight - 110, y)) + 'px';
+        el.id = id;
+
+        if (category === 'actuator' && type === 'fan') {
+            el.innerHTML = `<div class="fan-icon-container"><i class="fas fa-fan fan-icon"></i></div><span class="name" title="双击可重命名">风扇</span><div class="badge">--</div>`;
+        } else {
+            const icon = pickIcon(category, type);
+            const name = data.name || type;
+            el.innerHTML = `<i class="${icon}"></i><span class="name" title="双击可重命名">${name}</span><div class="badge">--</div>`;
+        }
+
+        // sparkline for sensor
+        let spark = null;
+        if (category === 'sensor') {
+            const wrap = document.createElement('div');
+            wrap.className = 'spark-wrap';
+            const cvs = document.createElement('canvas');
+            cvs.width = 100;
+            cvs.height = 26;
+            wrap.appendChild(cvs);
+            el.appendChild(wrap);
+            spark = {cvs, ctx: cvs.getContext('2d'), data: []};
+            drawSparkline(spark, sensorMeta[type]?.color || '#4fc3f7');
+        }
+
+        if (category === 'sensor') el.dataset.sensor = type;
+        if (category === 'actuator') el.dataset.actuator = type;
+        if (category === 'other') el.dataset.other = type;
+
+        canvas.appendChild(el);
+        createPortsForComponent(id, category, type);
+        makeElementDraggable(el, id);
+        enableSelection(el, id);
+        enableRename(el);
+
+        components.push({id, category, type, x, y, element: el, status: 'inactive', value: 0, spark});
+        connections[id] = connections[id] || [];
+        dragInfo && (dragInfo.style.display = 'none');
+        return el;
+    }
+
+    function pickIcon(category, type) {
+        if (category === 'sensor') return sensorMeta[type]?.icon || 'fas fa-wave-square';
+        if (category === 'actuator') {
+            switch (type) {
+                case 'bulb':
+                    return 'fas fa-lightbulb';
+                case 'buzzer':
+                    return 'fas fa-bell';
+                case 'fan':
+                    return 'fas fa-fan';
+                case 'pump':
+                    return 'fas fa-pump-soap';
+                case 'airbag':
+                    return 'fas fa-air-freshener';
+                case 'motor':
+                    return 'fas fa-cogs';
+                case 'curtain':
+                    return 'fas fa-border-style';
+                default:
+                    return 'fas fa-gears';
+            }
+        }
+        if (category === 'other') {
+            if (type === 'control') return 'fas fa-microchip';
+            return 'fas fa-circle';
+        }
+        return 'fas fa-square';
+    }
+
+    function enableRename(el) {
+        const nameEl = el.querySelector('.name');
+        if (!nameEl) return;
+        nameEl.addEventListener('dblclick', () => {
+            nameEl.setAttribute('contenteditable', 'true');
+            nameEl.focus();
+            const r = document.createRange();
+            r.selectNodeContents(nameEl);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+        });
+        nameEl.addEventListener('blur', () => nameEl.removeAttribute('contenteditable'));
+        nameEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                nameEl.blur();
+            }
+        });
+    }
+
+    // 端口创建
+    function getPortsSchema(category, type) {
+        // 返回数组：[{side:'left'|'right', io:'in'|'out', dtype:'analog'|'control', count:n}]
+        if (category === 'sensor') {
+            return [{side: 'right', io: 'out', dtype: 'analog', count: 1}];
+        } else if (category === 'actuator') {
+            return [{side: 'left', io: 'in', dtype: 'control', count: 1}];
+        } else if (category === 'other' && type === 'control') {
+            return [
+                {side: 'left', io: 'in', dtype: 'analog', count: 3},
+                {side: 'right', io: 'out', dtype: 'control', count: 3}
+            ];
+        }
+        return [];
+    }
+
+    function createPortsForComponent(componentId, category, type) {
+        const el = document.getElementById(componentId);
+        const schema = getPortsSchema(category, type);
+        schema.forEach(item => {
+            for (let i = 0; i < item.count; i++) {
+                createPort(componentId, item.side, item.io, item.dtype, i);
+            }
+        });
+        updateConnectionPoints(componentId);
+    }
+
+    function makePortPid(parentId, side, index) {
+        return `${parentId}:${side}:${index}`;
+    }
+
+    function createPort(parentId, side, io, dtype, index) {
+        const p = document.createElement('div');
+        p.className = `connection-point port-${dtype}`;
+        p.dataset.parent = parentId;
+        p.dataset.side = side;
+        p.dataset.io = io;
+        p.dataset.dtype = dtype;
+        p.dataset.index = index;
+        p.dataset.pid = makePortPid(parentId, side, index);
+        p.title = `${io === 'out' ? '输出' : '输入'}: ${dtype}`;
+        p.addEventListener('pointerdown', handleConnectionClick);
+        canvas.appendChild(p);
+    }
+
+    function getPortEl(parentId, side, index) {
+        return document.querySelector(`.connection-point[data-parent="${parentId}"][data-side="${side}"][data-index="${index}"]`);
+    }
+
+    // 连接交互
+    function handleConnectionClick(e) {
+        e.preventDefault();
+        const point = e.currentTarget;
+
+        if (!connectionStartPoint) {
+            connectionStartPoint = point;
+            point.style.boxShadow = '0 0 12px #ff5e57';
+            point.classList.add('port-selected');
+
+            tempConnectionLine = document.createElement('div');
+            tempConnectionLine.className = 'wire';
+            tempConnectionLine.style.width = '0';
+            canvas.appendChild(tempConnectionLine);
+
+            canvas.addEventListener('pointermove', updateTempConnection);
+        } else {
+            const start = connectionStartPoint;
+            const end = point;
+
+            // 清理
+            canvas.removeEventListener('pointermove', updateTempConnection);
+            if (tempConnectionLine) {
+                tempConnectionLine.remove();
+                tempConnectionLine = null;
+            }
+            start.style.boxShadow = '';
+            start.classList.remove('port-selected');
+
+            // 同一端口/同一组件禁止
+            if (start === end || start.dataset.parent === end.dataset.parent) {
+                toast('不能连接到自身/同一元件端口');
+                connectionStartPoint = null;
+                return;
+            }
+
+            // 必须方向相反
+            if (start.dataset.io === end.dataset.io) {
+                toast('端口方向不匹配（需要 输出→输入）');
+                blinkInvalid([start, end]);
+                connectionStartPoint = null;
+                return;
+            }
+
+            // 定义 from=输出, to=输入
+            let outP = start.dataset.io === 'out' ? start : end;
+            let inP = start.dataset.io === 'in' ? start : end;
+
+            // 类型约束：dtype必须一致
+            if (outP.dataset.dtype !== inP.dataset.dtype) {
+                toast('类型不匹配：只能连接相同类型（analog↔analog，control↔control）');
+                blinkInvalid([outP, inP]);
+                connectionStartPoint = null;
+                return;
+            }
+
+            const fromComp = outP.dataset.parent;
+            const toComp = inP.dataset.parent;
+
+            // 重复连接检查（相同端口对）
+            if (wires.some(w => w.fromPortPid === outP.dataset.pid && w.toPortPid === inP.dataset.pid)) {
+                toast('已存在该连接');
+                connectionStartPoint = null;
+                return;
+            }
+
+            // 创建线（有向）
+            createWire(outP, inP);
+
+            // 无向连接表用于删除/显示（存两边）
+            connections[fromComp] = connections[fromComp] || [];
+            connections[toComp] = connections[toComp] || [];
+            if (!connections[fromComp].includes(toComp)) connections[fromComp].push(toComp);
+            if (!connections[toComp].includes(fromComp)) connections[toComp].push(fromComp);
+
+            // 有向邻接
+            adjFrom[fromComp] = adjFrom[fromComp] || [];
+            if (!adjFrom[fromComp].includes(toComp)) adjFrom[fromComp].push(toComp);
+
+            connectionStartPoint = null;
+            status(`已连接（${outP.dataset.dtype}）：${fromComp} → ${toComp}`);
+        }
+    }
+
+    function blinkInvalid(ports) {
+        ports.forEach(p => p.classList.add('port-invalid'));
+        setTimeout(() => ports.forEach(p => p.classList.remove('port-invalid')), 600);
+    }
+
+    function updateTempConnection(e) {
+        if (!tempConnectionLine || !connectionStartPoint) return;
+        const cRect = canvas.getBoundingClientRect();
+        const sRect = connectionStartPoint.getBoundingClientRect();
+        const startX = sRect.left + sRect.width / 2 - cRect.left;
+        const startY = sRect.top + sRect.height / 2 - cRect.top;
+        const endX = e.clientX - cRect.left;
+        const endY = e.clientY - cRect.top;
+        const dx = endX - startX, dy = endY - startY;
+        const length = Math.sqrt(dx * dx + dy * dy);
+        const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+        tempConnectionLine.style.width = length + 'px';
+        tempConnectionLine.style.left = startX + 'px';
+        tempConnectionLine.style.top = startY + 'px';
+        tempConnectionLine.style.transform = `rotate(${angle}deg)`;
+    }
+
+    function createWire(outPortEl, inPortEl) {
+        const {startX, startY, length, angle} = computeWireGeometry(outPortEl, inPortEl);
+        const wire = document.createElement('div');
+        wire.className = 'wire';
+        wire.style.width = length + 'px';
+        wire.style.left = startX + 'px';
+        wire.style.top = startY + 'px';
+        wire.style.transform = `rotate(${angle}deg)`;
+        canvas.appendChild(wire);
+
+        wires.push({
+            element: wire,
+            fromComp: outPortEl.dataset.parent,
+            toComp: inPortEl.dataset.parent,
+            fromPortPid: outPortEl.dataset.pid,
+            toPortPid: inPortEl.dataset.pid,
+            dtype: outPortEl.dataset.dtype
+        });
+    }
+
+    function computeWireGeometry(startPort, endPort) {
+        const sRect = startPort.getBoundingClientRect();
+        const eRect = endPort.getBoundingClientRect();
+        const cRect = canvas.getBoundingClientRect();
+
+        const startX = sRect.left + sRect.width / 2 - cRect.left;
+        const startY = sRect.top + sRect.height / 2 - cRect.top;
+        const endX = eRect.left + eRect.width / 2 - cRect.left;
+        const endY = eRect.top + eRect.height / 2 - cRect.top;
+
+        const dx = endX - startX, dy = endY - startY;
+        const length = Math.sqrt(dx * dx + dy * dy);
+        const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+        return {startX, startY, length, angle};
+    }
+
+    // 端口位置更新
+    function updateConnectionPoints(componentId) {
+        const el = document.getElementById(componentId);
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        const cRect = canvas.getBoundingClientRect();
+        const ports = Array.from(document.querySelectorAll(`.connection-point[data-parent="${componentId}"]`));
+        if (ports.length === 0) return;
+
+        const leftPorts = ports.filter(p => p.dataset.side === 'left').sort((a, b) => a.dataset.index - b.dataset.index);
+        const rightPorts = ports.filter(p => p.dataset.side === 'right').sort((a, b) => a.dataset.index - b.dataset.index);
+
+        const setSide = (arr, side) => {
+            const n = arr.length;
+            arr.forEach((p, i) => {
+                const x = side === 'left' ? (rect.left - cRect.left - 6) : (rect.left - cRect.left + rect.width - 6);
+                const y = (rect.top - cRect.top + (rect.height * ((i + 1) / (n + 1))) - 6);
+                p.style.left = x + 'px';
+                p.style.top = y + 'px';
+            });
+        };
+        setSide(leftPorts, 'left');
+        setSide(rightPorts, 'right');
+    }
+
+    function updateWiresForElement(componentId) {
+        const related = wires.filter(w => w.fromComp === componentId || w.toComp === componentId);
+        related.forEach(w => {
+            const startPort = document.querySelector(`.connection-point[data-pid="${w.fromPortPid}"]`);
+            const endPort = document.querySelector(`.connection-point[data-pid="${w.toPortPid}"]`);
+            if (!startPort || !endPort) return;
+            const g = computeWireGeometry(startPort, endPort);
+            w.element.style.width = g.length + 'px';
+            w.element.style.left = g.startX + 'px';
+            w.element.style.top = g.startY + 'px';
+            w.element.style.transform = `rotate(${g.angle}deg)`;
+        });
+    }
+
+    // 选择与删除
+    function enableSelection(el, id) {
+        el.addEventListener('pointerdown', (e) => {
+            if (e.target.classList.contains('connection-point')) return;
+            setSelected(id);
+        });
+        el.addEventListener('dblclick', (e) => {
+            if (e.target.classList.contains('name')) return;
+            setSelected(id);
+            deleteSelected();
+        });
+    }
+
+    function setSelected(id) {
+        selectedId = id;
+        document.querySelectorAll('.dropped-item').forEach(d => d.classList.remove('selected'));
+        const el = document.getElementById(id);
+        el && el.classList.add('selected');
+    }
+
+    function deleteSelected() {
+        if (!selectedId) {
+            toast('未选择元件');
+            return;
+        }
+        // 删除相关线
+        wires = wires.filter(w => {
+            if (w.fromComp === selectedId || w.toComp === selectedId) {
+                w.element.remove();
+                return false;
+            }
+            return true;
+        });
+        // 更新邻接
+        Object.keys(adjFrom).forEach(k => {
+            adjFrom[k] = (adjFrom[k] || []).filter(v => v !== selectedId);
+        });
+        delete adjFrom[selectedId];
+
+        // 删除端口与连接点
+        document.querySelectorAll(`.connection-point[data-parent="${selectedId}"]`).forEach(p => p.remove());
+
+        // 连接集合
+        Object.keys(connections).forEach(k => {
+            connections[k] = (connections[k] || []).filter(id => id !== selectedId);
+        });
+        delete connections[selectedId];
+
+        // 删除组件
+        const idx = components.findIndex(c => c.id === selectedId);
+        if (idx >= 0) {
+            components[idx].element.remove();
+            components.splice(idx, 1);
+        }
+
+        selectedId = null;
+        status('已删除元件');
+    }
+
+    // 拖动
+    function makeElementDraggable(el, id) {
+        let offsetX = 0, offsetY = 0, moving = false;
+
+        el.addEventListener('pointerdown', (e) => {
+            if (e.target.classList.contains('connection-point')) return;
+            const rect = el.getBoundingClientRect();
+            const cRect = canvas.getBoundingClientRect();
+            offsetX = e.clientX - rect.left;
+            offsetY = e.clientY - rect.top;
+            moving = true;
+            el.setPointerCapture?.(e.pointerId);
+            el.style.cursor = 'grabbing';
+        });
+
+        el.addEventListener('pointermove', (e) => {
+            if (!moving) return;
+            const cRect = canvas.getBoundingClientRect();
+            let x = Math.max(0, Math.min(canvas.clientWidth - el.clientWidth, e.clientX - cRect.left - offsetX));
+            let y = Math.max(0, Math.min(canvas.clientHeight - el.clientHeight, e.clientY - cRect.top - offsetY));
+            el.style.left = x + 'px';
+            el.style.top = y + 'px';
+            const comp = components.find(c => c.id === id);
+            if (comp) {
+                comp.x = x;
+                comp.y = y;
+            }
+            updateConnectionPoints(id);
+            updateWiresForElement(id);
+        });
+
+        el.addEventListener('pointerup', () => {
+            moving = false;
+            el.style.cursor = 'grab';
+            if (snapToGrid) {
+                const grid = 24;
+                const x = Math.round(parseFloat(el.style.left) / grid) * grid;
+                const y = Math.round(parseFloat(el.style.top) / grid) * grid;
+                el.style.left = x + 'px';
+                el.style.top = y + 'px';
+                const comp = components.find(c => c.id === id);
+                if (comp) {
+                    comp.x = x;
+                    comp.y = y;
+                }
+                updateConnectionPoints(id);
+                updateWiresForElement(id);
+            }
+        });
+        el.addEventListener('pointercancel', () => {
+            moving = false;
+            el.style.cursor = 'grab';
+        });
+    }
+
+    // ================ 仿真控制 ================
+    function toggleSimulation() {
+        simulationActive = !simulationActive;
+        const btn = document.getElementById('start-sim');
+        if (simulationActive) {
+            btn.innerHTML = '<i class="fas fa-pause"></i> 暂停仿真';
+            status('仿真运行中... 可使用“单步/速度”演示数据传播');
+            document.querySelectorAll('.wire').forEach(w => {
+                if (Math.random() > 0.5) w.classList.add('active-wire');
+            });
+        } else {
+            btn.innerHTML = '<i class="fas fa-play"></i> 继续仿真';
+            status('仿真已暂停');
+            document.querySelectorAll('.wire').forEach(w => w.classList.remove('active-wire'));
+            stopAutoPlay();
+        }
+    }
+
+    function resetSimulation() {
+        canvas.innerHTML = '<div class="drag-info" id="drag-info">将元件从左侧拖放到此区域<br/>或点击左侧元件以快速添加<br/>点击彩色端口进行连线（方向/类型需匹配）</div>';
+        components = [];
+        connections = {};
+        wires = [];
+        adjFrom = {};
+        selectedId = null;
+        simulationActive = false;
+        document.getElementById('start-sim').innerHTML = '<i class="fas fa-play"></i> 开始仿真';
+        status('仿真准备就绪... 请添加元件并连接电路');
+        logEl.innerHTML = '';
+        currentSteps = [];
+        stepIndex = 0;
+        stopAutoPlay();
+        // 历史不清空，以便对比；如需清空可用面板按钮
+        setTimeout(addDemoSystem, 300);
+    }
+
+    // ================ 传感器触发与阈值评估 ================
+    function simulateChange(sensorType) {
+        if (!simulationActive) {
+            toast('请先开始仿真');
+            return;
+        }
+        const meta = sensorMeta[sensorType];
+        if (!meta) {
+            toast('未知传感器');
+            return;
+        }
+
+        const now = Date.now();
+        if (lastTriggerTime[sensorType] && now - lastTriggerTime[sensorType] < debounceMs) {
+            toast('触发过于频繁（去抖生效）');
+            return;
+        }
+        lastTriggerTime[sensorType] = now;
+
+        const sensors = components.filter(c => c.category === 'sensor' && c.type === sensorType);
+        if (sensors.length === 0) {
+            toast('请先添加并连接相应传感器');
+            return;
+        }
+
+        const value = rndValue(meta);
+        triggerSensor(sensorType, value);
+    }
+
+    function triggerSensor(sensorType, value) {
+        if (!simulationActive) {
+            toast('请先开始仿真');
+            return;
+        }
+        lastSensorValues[sensorType] = value;
+        addHistoryPoint(sensorType, value);
+
+        const meta = sensorMeta[sensorType];
+        const th = thresholds[sensorType];
+        const band = meta.max * (hysteresisPct / 100);
+        const res = evaluateThreshold(sensorType, value, th, band);
+        const sensors = components.filter(c => c.category === 'sensor' && c.type === sensorType);
+
+        sensors.forEach(s => {
+            s.value = value;
+            s.status = 'active';
+            const badge = s.element.querySelector('.badge');
+            badge && (badge.textContent = `${value}${meta.unit}`);
+            s.element.classList.add('active');
+            setTimeout(() => s.element.classList.remove('active'), 1000 / speedMul);
+            if (s.spark) {
+                pushSpark(s.spark, value, meta.max);
+                drawSparkline(s.spark, meta.color);
+            }
+        });
+
+        const symbol = res.pass ? '✅' : '⏸️';
+        status(`<i class="${meta.icon}"></i> ${meta.name}触发：<b>${value}${meta.unit}</b> 阈值 <b>${th}</b> ${symbol}（迟滞:${hysteresisPct}% 去抖:${debounceMs}ms）`);
+
+        // 无论是否过阈，均尝试规则求值
+        evaluateRules();
+
+        if (res.changed && res.pass) {
+            const originIds = sensors.map(s => s.id);
+            currentSteps = buildActivationSteps(originIds);
+            stepIndex = 0;
+            const intensity = computeIntensity(sensorType, value);
+            currentSteps.forEach(st => st.ctx = {type: sensorType, color: meta.color, intensity});
+            if (simulationActive) startAutoPlaySteps();
+        }
+    }
+
+    function rndValue(meta) {
+        return Math.round((meta.max * 0.2) + Math.random() * (meta.max * 0.8));
+    }
+
+    // 迟滞逻辑：light 使用“小于阈值”为 ON，其余为“≥ 阈值”为 ON
+    function evaluateThreshold(type, value, th, band) {
+        const invert = (type === 'light');
+        if (!(type in lastState)) lastState[type] = false; // 默认 OFF
+        let onTh, offTh;
+        if (invert) {
+            onTh = th - band / 2;
+            offTh = th + band / 2;
+            const prev = lastState[type];
+            const now = prev ? (value < offTh) : (value < onTh);
+            const changed = (now !== prev);
+            lastState[type] = now;
+            return {pass: now, changed};
+        } else {
+            onTh = th + band / 2;
+            offTh = th - band / 2;
+            const prev = lastState[type];
+            const now = prev ? (value >= offTh) : (value >= onTh);
+            const changed = (now !== prev);
+            lastState[type] = now;
+            return {pass: now, changed};
+        }
+    }
+
+    function computeIntensity(type, value) {
+        const meta = sensorMeta[type];
+        if (type === 'light') {
+            return clamp((thresholds[type] - value) / meta.max, 0, 1);
+        }
+        return clamp(value / meta.max, 0, 1);
+    }
+
+    const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+
+    // ================ 分步构建与执行（有向） ================
+    function buildActivationSteps(originIds) {
+        const visited = new Set(originIds);
+        let frontier = originIds.slice();
+        const steps = [];
+        while (frontier.length) {
+            const nextFrontier = [];
+            const wiresInStep = [];
+            const activationsInStep = [];
+            frontier.forEach(cur => {
+                const nexts = adjFrom[cur] || [];
+                nexts.forEach(n => {
+                    if (visited.has(n)) return;
+                    visited.add(n);
+                    nextFrontier.push(n);
+                    const w = wires.find(w => w.fromComp === cur && w.toComp === n);
+                    if (w) wiresInStep.push(w.element);
+                    const comp = components.find(c => c.id === n);
+                    if (comp && comp.category === 'actuator') {
+                        activationsInStep.push({comp, type: comp.type});
+                    }
+                });
+            });
+            if (wiresInStep.length || activationsInStep.length) {
+                steps.push({wires: wiresInStep, activations: activationsInStep});
+            }
+            frontier = nextFrontier;
+        }
+        return steps;
+    }
+
+    function startAutoPlaySteps() {
+        stopAutoPlay();
+        const base = 700;
+        const stepTime = Math.max(250, base / speedMul);
+        autoPlayTimer = setInterval(() => {
+            const done = doOneStep();
+            if (done) {
+                stopAutoPlay();
+            }
+        }, stepTime);
+    }
+
+    function stopAutoPlay() {
+        if (autoPlayTimer) {
+            clearInterval(autoPlayTimer);
+            autoPlayTimer = null;
+        }
+    }
+
+    function doOneStep() {
+        if (!currentSteps || stepIndex >= currentSteps.length) {
+            return true;
+        }
+        const step = currentSteps[stepIndex++];
+        const color = step.ctx?.color || '#ffcc00';
+        const intensity = step.ctx?.intensity ?? 0.7;
+
+        step.wires.forEach(w => {
+            w.classList.add('active-wire');
+            if (enablePulse) animatePulseOnWire(w, color);
+            setTimeout(() => w.classList.remove('active-wire'), 600 / speedMul);
+        });
+
+        step.activations.forEach(a => {
+            activateActuator(a.comp.type, a.comp.element, intensity);
+            burstConfetti(a.comp.element);
+        });
+
+        return (stepIndex >= currentSteps.length);
+    }
+
+    // ================ 动画、声音、执行器 =================
+    function animatePulseOnWire(wireEl, color = '#ffcc00') {
+        const dot = document.createElement('div');
+        dot.className = 'pulse-dot';
+        dot.style.color = color;
+        dot.style.background = color;
+        const rect = wireEl.getBoundingClientRect();
+        const cRect = canvas.getBoundingClientRect();
+        const startX = rect.left - cRect.left;
+        const startY = rect.top - cRect.top;
+        const len = rect.width;
+        const angle = getRotationFromTransform(wireEl.style.transform);
+        dot.style.left = startX + 'px';
+        dot.style.top = (startY - 3) + 'px';
+        dot.style.transform = `rotate(${angle}deg) translate(0px, 0px)`;
+        canvas.appendChild(dot);
+        const dur = (1200 / speedMul) * (len / 300);
+        const start = performance.now();
+
+        function stepAnim(t) {
+            const p = Math.min(1, (t - start) / dur);
+            dot.style.transform = `rotate(${angle}deg) translate(${p * len}px, 0px)`;
+            if (p < 1) requestAnimationFrame(stepAnim); else setTimeout(() => dot.remove(), 50);
+        }
+
+        requestAnimationFrame(stepAnim);
+    }
+
+    function getRotationFromTransform(tf) {
+        const m = /rotate\(([-\d.]+)deg\)/.exec(tf || '');
+        return m ? parseFloat(m[1]) : 0;
+    }
+
+    function beep(freq = 880, duration = 250, volume = 0.08) {
+        if (!enableSound) return;
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.type = 'square';
+            osc.frequency.value = freq;
+            gain.gain.value = volume;
+            osc.start();
+            setTimeout(() => {
+                osc.stop();
+                ctx.close();
+            }, duration);
+        } catch (e) {
+        }
+    }
+
+    function burstConfetti(targetEl) {
+        const rect = targetEl.getBoundingClientRect();
+        const cRect = canvas.getBoundingClientRect();
+        const cx = rect.left - cRect.left + rect.width / 2;
+        const cy = rect.top - cRect.top + rect.height / 2;
+        const colors = ['#FF5252', '#FFD740', '#69F0AE', '#40C4FF', '#B388FF', '#FFAB91'];
+        for (let i = 0; i < 16; i++) {
+            const piece = document.createElement('div');
+            piece.className = 'confetti';
+            piece.style.left = cx + 'px';
+            piece.style.top = cy + 'px';
+            piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+            piece.style.transform = `rotate(${Math.random() * 360}deg)`;
+            canvas.appendChild(piece);
+            const ang = Math.random() * Math.PI * 2;
+            const dist = 40 + Math.random() * 60;
+            const tx = cx + Math.cos(ang) * dist;
+            const ty = cy + Math.sin(ang) * dist;
+            const dur = 600 + Math.random() * 400;
+            piece.animate([{
+                    transform: `translate(0,0) rotate(0deg)`,
+                    opacity: 1
+                }, {
+                    transform: `translate(${tx - cx}px, ${ty - cy}px) rotate(${Math.random() * 720 - 360}deg)`,
+                    opacity: 0
+                }],
+                {duration: dur / speedMul, easing: 'cubic-bezier(.2,.8,.2,1)'}).onfinish = () => piece.remove();
+        }
+    }
+    function activateActuator(type, el, intensity = 0.7) {
+        intensity = clamp(intensity, 0.1, 1);
+        switch (type) {
+            case 'bulb': {
+                const i = el.querySelector('i');
+                i.style.color = `hsl(55deg 100% ${60 + 30 * intensity}%)`;
+                i.style.textShadow = `0 0 ${6 + 12 * intensity}px rgba(255,235,59,0.9)`;
+                el.classList.add('light-on');
+                setTimeout(() => {
+                    el.classList.remove('light-on');
+                    i.style.textShadow = '';
+                    i.style.color = '';
+                }, 1000 / speedMul);
+                log('执行器', `灯泡点亮 强度=${(intensity * 100 | 0)}%`);
+                break;
+            }
+            case 'buzzer': {
+                el.classList.add('alarm');
+                beep(880, Math.round(300 / speedMul), 0.08);
+                setTimeout(() => el.classList.remove('alarm'), 800 / speedMul);
+                log('执行器', '蜂鸣器报警');
+                break;
+            }
+            case 'fan': {
+                const icon = el.querySelector('.fan-icon') || el.querySelector('i');
+                const period = 1000 - 700 * intensity;
+                icon && icon.classList.add('fan-spinning');
+                icon && (icon.style.animationDuration = Math.max(120, period) / speedMul + 'ms');
+                log('执行器', `风扇启动 速度=${(intensity * 100 | 0)}%`);
+                setTimeout(() => {
+                    if (icon) {
+                        icon.classList.remove('fan-spinning');
+                        icon.style.animationDuration = '';
+                    }
+                }, 2500 / speedMul);
+                break;
+            }
+            case 'pump':
+                el.classList.add('active');
+                setTimeout(() => el.classList.remove('active'), 1500 / speedMul);
+                log('执行器', '水泵启动');
+                break;
+            case 'motor': {
+                const i = el.querySelector('i');
+                i && i.classList.add('fa-spin');
+                i && (i.style.animationDuration = Math.max(200, 1000 - 700 * intensity) / speedMul + 'ms');
+                setTimeout(() => {
+                    if (i) {
+                        i.classList.remove('fa-spin');
+                        i.style.animationDuration = '';
+                    }
+                }, 2000 / speedMul);
+                log('执行器', '马达旋转');
+                break;
+            }
+            case 'curtain':
+                el.classList.add('active');
+                setTimeout(() => el.classList.remove('active'), 1200 / speedMul);
+                log('执行器', '窗帘动作');
+                break;
+            case 'airbag':
+                el.classList.add('active');
+                setTimeout(() => el.classList.remove('active'), 1200 / speedMul);
+                log('执行器', '气囊充气');
+                break;
+        }
+    }
+
+    // ================ 动画、声音、执行器 =================
+/*function activateActuator(type, el, intensity = 0.7) {
+    // 👇 永远只看强度：>0 运行，=0 停止
+    intensity = clamp(Math.abs(intensity), 0, 1);
+    const isRunning = intensity > 0;
+
+    // 👇 永远不自动关闭，只根据当前强度决定状态
+    switch (type) {
+        case 'bulb': {
+            const i = el.querySelector('i');
+            if (isRunning) {
+                i.style.color = `hsl(55deg 100% ${60 + 30 * intensity}%)`;
+                i.style.textShadow = `0 0 ${6 + 12 * intensity}px rgba(255,235,59,0.9)`;
+                el.classList.add('light-on');
+                log('执行器', `灯泡点亮 强度=${(intensity * 100 | 0)}%`);
+            } else {
+                i.style.color = '';
+                i.style.textShadow = '';
+                el.classList.remove('light-on');
+                log('执行器', `灯泡关闭 强度=0`);
+            }
+            break;
+        }
+        case 'buzzer': {
+            if (isRunning) {
+                el.classList.add('alarm');
+                beep(880, Math.round(300 / speedMul), 0.08);
+                log('执行器', `蜂鸣器报警 强度=${(intensity * 100 | 0)}%`);
+            } else {
+                el.classList.remove('alarm');
+                log('执行器', `蜂鸣器关闭 强度=0`);
+            }
+            break;
+        }
+        case 'fan': {
+            const icon = el.querySelector('.fan-icon') || el.querySelector('i');
+            if (isRunning && icon) {
+                const period = Math.max(120, 1000 - 700 * intensity);
+                icon.classList.add('fan-spinning');
+                icon.style.animationDuration = period + 'ms';
+                el.classList.add('active-fan');
+                log('执行器', `风扇转动 速度=${(intensity * 100 | 0)}%`);
+            } else {
+                if (icon) {
+                    icon.classList.remove('fan-spinning');
+                    icon.style.animationDuration = '';
+                }
+                el.classList.remove('active-fan');
+                log('执行器', `风扇停止 强度=0`);
+            }
+            break;
+        }
+        case 'pump': {
+            if (isRunning) {
+                el.classList.add('active');
+                log('执行器', `水泵运行 强度=${(intensity * 100 | 0)}%`);
+            } else {
+                el.classList.remove('active');
+                log('执行器', `水泵停止 强度=0`);
+            }
+            break;
+        }
+        case 'motor': {
+            const i = el.querySelector('i');
+            if (isRunning && i) {
+                i.classList.add('fa-spin');
+                i.style.animationDuration = Math.max(200, 1000 - 700 * intensity) + 'ms';
+                log('执行器', `马达旋转 强度=${(intensity * 100 | 0)}%`);
+            } else {
+                if (i) {
+                    i.classList.remove('fa-spin');
+                    i.style.animationDuration = '';
+                }
+                log('执行器', `马达停止 强度=0`);
+            }
+            break;
+        }
+        case 'curtain': {
+            if (isRunning) {
+                el.classList.add('active');
+                log('执行器', `窗帘开启 强度=${(intensity * 100 | 0)}%`);
+            } else {
+                el.classList.remove('active');
+                log('执行器', `窗帘关闭 强度=0`);
+            }
+            break;
+        }
+        case 'airbag': {
+            if (isRunning) {
+                el.classList.add('active');
+                log('执行器', `气囊充气 强度=${(intensity * 100 | 0)}%`);
+            } else {
+                el.classList.remove('active');
+                log('执行器', `气囊放气 强度=0`);
+            }
+            break;
+        }
+    }
+}*/
+    // ================ Sparkline ================
+    function pushSpark(spark, v, vmax) {
+        const arr = spark.data;
+        arr.push(clamp(v / vmax, 0, 1));
+        while (arr.length > 40) arr.shift();
+    }
+
+    function drawSparkline(spark, color = '#4fc3f7') {
+        const {cvs, ctx, data} = spark;
+        ctx.clearRect(0, 0, cvs.width, cvs.height);
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x < cvs.width; x += 23) {
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, cvs.height);
+        }
+        for (let y = 0; y < cvs.height; y += 13) {
+            ctx.moveTo(0, y);
+            ctx.lineTo(cvs.width, y);
+        }
+        ctx.stroke();
+        if (data.length < 2) return;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        const step = cvs.width / Math.max(39, data.length - 1);
+        data.forEach((v, i) => {
+            const x = i * step;
+            const y = cvs.height - v * (cvs.height - 2) - 1;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+    }
+
+    // ================ 演示系统与自动演示 ================
+    function addDemoSystem() {
+        const control = createComponentAt(420, 80, {category: 'other', type: 'control', name: '控制模块'});
+        const sensor = createComponentAt(200, 260, {category: 'sensor', type: 'temperature', name: '温度传感器'});
+        const fan = createComponentAt(640, 260, {category: 'actuator', type: 'fan', name: '风扇'});
+
+        setTimeout(() => {
+            const sr = getPortEl(sensor.id, 'right', 0);
+            const cl = getPortEl(control.id, 'left', 0);
+            const cr = getPortEl(control.id, 'right', 0);
+            const fl = getPortEl(fan.id, 'left', 0);
+
+            if (sr && cl) {
+                createWire(sr, cl);
+                addConnUndirected(sensor.id, control.id);
+                addAdjDirected(sensor.id, control.id);
+            }
+            if (cr && fl) {
+                createWire(cr, fl);
+                addConnUndirected(control.id, fan.id);
+                addAdjDirected(control.id, fan.id);
+            }
+            status('演示系统已添加：温度传感器 → 控制模块 → 风扇。开始仿真后点击“温度”或使用“自动演示”。');
+        }, 200);
+    }
+
+    function addConnUndirected(a, b) {
+        connections[a] = connections[a] || [];
+        connections[b] = connections[b] || [];
+        if (!connections[a].includes(b)) connections[a].push(b);
+        if (!connections[b].includes(a)) connections[b].push(a);
+    }
+
+    function addAdjDirected(a, b) {
+        adjFrom[a] = adjFrom[a] || [];
+        if (!adjFrom[a].includes(b)) adjFrom[a].push(b);
+    }
+
+    async function autoDemo() {
+        if (!simulationActive) {
+            toast('请先开始仿真');
+            return;
+        }
+        if (!components.find(c => c.category === 'actuator' && c.type === 'bulb')) {
+            createComponentAt(540, 120, {category: 'actuator', type: 'bulb', name: '灯泡'});
+        }
+        if (!components.find(c => c.category === 'sensor' && c.type === 'light')) {
+            createComponentAt(240, 120, {category: 'sensor', type: 'light', name: '光敏传感器'});
+        }
+        if (!components.find(c => c.category === 'actuator' && c.type === 'buzzer')) {
+            createComponentAt(740, 120, {category: 'actuator', type: 'buzzer', name: '蜂鸣器'});
+        }
+        if (!components.find(c => c.category === 'sensor' && c.type === 'smoke')) {
+            createComponentAt(240, 180, {category: 'sensor', type: 'smoke', name: '烟雾传感器'});
+        }
+        // 控制模块
+        let ctrl = components.find(c => c.category === 'other' && c.type === 'control');
+        if (!ctrl) {
+            ctrl = createComponentAt(420, 180, {category: 'other', type: 'control', name: '控制模块'});
+        }
+        setTimeout(() => {
+            wireIfExists('light', 'bulb', ctrl.id);
+            wireIfExists('smoke', 'buzzer', ctrl.id);
+        }, 200);
+
+        await sleep(500);
+        triggerSensor('temperature', thresholds.temperature + 20);
+        await sleep(1600 / speedMul);
+        triggerSensor('light', Math.max(0, thresholds.light - 80));
+        await sleep(1600 / speedMul);
+        triggerSensor('smoke', thresholds.smoke + 120);
+        toast('自动演示完成');
+    }
+
+    function wireIfExists(sensorType, actuatorType, controlId) {
+        const s = components.find(c => c.category === 'sensor' && c.type === sensorType);
+        const a = components.find(c => c.category === 'actuator' && c.type === actuatorType);
+        const ctrl = components.find(c => c.id === controlId);
+        if (!s || !a || !ctrl) return;
+        const sr = getPortEl(s.id, 'right', 0), cl = getPortEl(ctrl.id, 'left', 1);
+        const cr = getPortEl(ctrl.id, 'right', 1), al = getPortEl(a.id, 'left', 0);
+        if (sr && cl) {
+            createWire(sr, cl);
+            addConnUndirected(s.id, ctrl.id);
+            addAdjDirected(s.id, ctrl.id);
+        }
+        if (cr && al) {
+            createWire(cr, al);
+            addConnUndirected(ctrl.id, a.id);
+            addAdjDirected(ctrl.id, a.id);
+        }
+    }
+
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    // ================ 导入 / 导出 电路 ================
+    function exportCircuit() {
+        const data = {
+            components: components.map(c => ({id: c.id, category: c.category, type: c.type, x: c.x, y: c.y})),
+            wires: wires.map(w => ({
+                fromComp: w.fromComp,
+                toComp: w.toComp,
+                fromPortPid: w.fromPortPid,
+                toPortPid: w.toPortPid,
+                dtype: w.dtype
+            }))
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'circuit.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        toast('已导出 JSON');
+    }
+
+    async function onImportFile(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const data = JSON.parse(text);
+            importCircuit(data);
+            e.target.value = '';
+        } catch (err) {
+            toast('导入失败：JSON 解析错误');
+        }
+    }
+
+    function importCircuit(data) {
+        canvas.innerHTML = '';
+        components = [];
+        connections = {};
+        wires = [];
+        adjFrom = {};
+        selectedId = null;
+        dragInfo && (dragInfo.style.display = 'none');
+
+        // 先放组件
+        data.components.forEach(c => {
+            const el = createComponentAt(c.x, c.y, {category: c.category, type: c.type, name: prettyName(c)});
+            const created = components.find(k => k.element === el);
+            if (created) {
+                // 替换id
+                document.getElementById(created.id).id = c.id;
+                created.id = c.id;
+                // 更新端口 parent
+                document.querySelectorAll(`.connection-point[data-parent="${el.id}"]`).forEach(p => p.dataset.parent = c.id);
+            }
+        });
+
+        // 重建有向线
+        (data.wires || []).forEach(w => {
+            const startP = document.querySelector(`.connection-point[data-pid="${w.fromPortPid}"]`);
+            const endP = document.querySelector(`.connection-point[data-pid="${w.toPortPid}"]`);
+            // 容错：若找不到 pid，用缺省端口
+            const s = startP || getFallbackPort(w.fromComp, 'out', w.dtype);
+            const t = endP || getFallbackPort(w.toComp, 'in', w.dtype);
+            if (s && t) {
+                createWire(s, t);
+                addConnUndirected(w.fromComp, w.toComp);
+                addAdjDirected(w.fromComp, w.toComp);
+            }
+        });
+
+        status('电路导入完成');
+        toast('导入成功');
+    }
+
+    function getFallbackPort(compId, io, dtype) {
+        return Array.from(document.querySelectorAll(`.connection-point[data-parent="${compId}"][data-io="${io}"][data-dtype="${dtype}"]`))[0] || null;
+    }
+
+    function prettyName(c) {
+        if (c.category === 'sensor') return (sensorMeta[c.type]?.name || c.type) + '传感器';
+        if (c.category === 'actuator') {
+            const map = {
+                bulb: '灯泡',
+                buzzer: '蜂鸣器',
+                fan: '风扇',
+                pump: '水泵',
+                airbag: '气囊',
+                motor: '马达',
+                curtain: '窗帘'
+            };
+            return map[c.type] || c.type;
+        }
+        if (c.type === 'control') return '控制模块';
+        return c.type;
+    }
+
+    // ================ 历史数据图表 ================
+    function initChart() {
+        const ctx = document.getElementById('historyChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: chartLabels,
+                datasets: chartSeriesOrder.map(key => ({
+                    id: key,
+                    label: sensorMeta[key]?.name || key,
+                    data: (historySeries[key] = []),
+                    borderColor: sensorMeta[key]?.color || '#ccc',
+                    backgroundColor: 'rgba(57,213,255,0.08)',
+                    spanGaps: true,
+                    tension: 0.32,
+                    borderWidth: 2.4,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHoverBorderWidth: 0,
+                    pointHoverBackgroundColor: sensorMeta[key]?.color || '#39d5ff',
+                    hidden: !document.querySelector(`.series-toggle[data-series="${key}"]`)?.checked
+                }))
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                scales: {
+                    x: {
+                        ticks: {color: '#8fa4c6', maxRotation: 0, autoSkipPadding: 12},
+                        grid: {color: 'rgba(57,213,255,.08)'}
+                    },
+                    y: {
+                        ticks: {color: '#8fa4c6'},
+                        grid: {color: 'rgba(57,213,255,.08)'},
+                        beginAtZero: true
+                    }
+                },
+                plugins: {
+                    legend: {
+                        labels: {
+                            color: '#dcecff',
+                            boxWidth: 12,
+                            boxHeight: 12,
+                            usePointStyle: true,
+                            pointStyle: 'circle'
+                        }
+                    },
+                    tooltip: {
+                        mode: 'nearest',
+                        intersect: false,
+                        backgroundColor: 'rgba(7,11,21,.95)',
+                        borderColor: 'rgba(57,213,255,.18)',
+                        borderWidth: 1,
+                        titleColor: '#eaf7ff',
+                        bodyColor: '#cce7ff'
+                    }
+                }
+            }
+        });
+    }
+
+    function addHistoryPoint(type, value) {
+        const timeLabel = new Date().toLocaleTimeString();
+        chartLabels.push(timeLabel);
+        // 所有数据集追加（当前类型记录值，其它为null）
+        chart.data.datasets.forEach(ds => {
+            if (ds.id === type) ds.data.push(value); else ds.data.push(null);
+            // 剪裁长度
+            while (ds.data.length > MAX_HISTORY_POINTS) ds.data.shift();
+        });
+        while (chartLabels.length > MAX_HISTORY_POINTS) chartLabels.shift();
+        chart.update('none');
+    }
+
+    function exportHistoryCSV() {
+        const headers = ['time', ...chart.data.datasets.map(ds => ds.label)];
+        const rows = [];
+        for (let i = 0; i < chartLabels.length; i++) {
+            const row = [chartLabels[i]];
+            chart.data.datasets.forEach(ds => row.push(ds.data[i] ?? ''));
+            rows.push(row);
+        }
+        const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+        const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'history.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // ================ 逻辑编辑器 ================
+    function setupLogicEditor() {
+        document.getElementById('close-logic-help').addEventListener('click', () => {
+            document.getElementById('logic-help-modal').classList.remove('open');
+            document.getElementById('logic-modal').classList.add('open');
+        });
+        document.getElementById('open-logic').addEventListener('click', () => openLogicEditor(true));
+        document.getElementById('close-logic').addEventListener('click', () => openLogicEditor(false));
+        document.getElementById('add-condition').addEventListener('click', addConditionRow);
+        document.getElementById('add-rule').addEventListener('click', addRuleFromBuilder);
+        document.getElementById('action-intensity').addEventListener('input', () => {
+            const v = Number(document.getElementById('action-intensity').value);
+            document.getElementById('action-intensity-val').textContent = Math.round(v * 100) + '%';
+        });
+        // 初始一条条件
+        addConditionRow();
+        renderRuleList();
+    }
+
+    function openLogicEditor(open) {
+        const modal = document.getElementById('logic-modal');
+        const help = document.getElementById('logic-help-modal');
+        if (open) {
+            if (!logicHelpSeen) {
+                logicHelpSeen = true;
+                help.classList.add('open');
+                modal.classList.remove('open');
+                return;
+            }
+            modal.classList.add('open');
+        } else {
+            modal.classList.remove('open');
+            help.classList.remove('open');
+        }
+    }
+
+    function addConditionRow() {
+        const wrap = document.getElementById('conditions-wrap');
+        const row = document.createElement('div');
+        row.className = 'rule-line';
+        row.innerHTML = `
+        <select class="cond-type">
+          ${Object.keys(sensorMeta).map(k => `<option value="${k}">${sensorMeta[k].name}</option>`).join('')}
+        </select>
+        <select class="cond-op">
+          <option value=">">></option>
+          <option value=">=">>=</option>
+          <option value="<"><</option>
+          <option value="<="><=</option>
+          <option value="==">==</option>
+        </select>
+        <input class="cond-val" type="number" value="50" style="width:90px">
+        <button class="btn gray cond-del"><i class="fas fa-trash"></i> 删除</button>
+      `;
+        row.querySelector('.cond-del').addEventListener('click', () => row.remove());
+        wrap.appendChild(row);
+    }
+
+    function collectBuilderRule() {
+        const conds = Array.from(document.querySelectorAll('#conditions-wrap .rule-line')).map(line => {
+            const type = line.querySelector('.cond-type').value;
+            const op = line.querySelector('.cond-op').value;
+            const val = Number(line.querySelector('.cond-val').value);
+            return {type, op, val};
+        });
+        const logic = document.getElementById('cond-logic').value;
+        const target = document.getElementById('action-target').value;
+        const intensity = Number(document.getElementById('action-intensity').value);
+        const note = document.getElementById('rule-note').value.trim();
+        return {conds, logic, action: {target, intensity}, note};
+    }
+
+    function addRuleFromBuilder() {
+        const b = collectBuilderRule();
+        if (b.conds.length === 0) {
+            toast('请至少添加一个条件');
+            return;
+        }
+        const id = 'r-' + Date.now().toString(36);
+        rules.push({
+            id,
+            enabled: true,
+            conditions: b.conds,
+            logic: b.logic,
+            action: b.action,
+            note: b.note,
+            cooldownUntil: 0
+        });
+        renderRuleList();
+        openLogicEditor(false);
+        log('规则', '添加成功');
+    }
+
+    function renderRuleList() {
+        const list = document.getElementById('rule-list');
+        list.innerHTML = '';
+        if (rules.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'note';
+            empty.textContent = '暂无规则，点击“添加规则”创建';
+            list.appendChild(empty);
+            return;
+        }
+        rules.forEach(r => {
+            const div = document.createElement('div');
+            div.className = 'rule-item';
+            const condText = r.conditions.map(c => {
+                const nm = sensorMeta[c.type]?.name || c.type;
+                return `${nm} ${c.op} ${c.val}`;
+            }).join(` ${r.logic} `);
+            div.innerHTML = `
+          <div class="meta">
+            <span class="tag">${condText}</span>
+            <span class="tag">→ ${actuatorName(r.action.target)} @ ${Math.round(r.action.intensity * 100)}%</span>
+            ${r.note ? `<span class="tag"><i class="fas fa-note-sticky"></i> ${r.note}</span>` : ''}
+          </div>
+          <div class="meta">
+            <label class="chip"><input type="checkbox" class="rule-enable" ${r.enabled ? 'checked' : ''}> 启用</label>
+            <button class="btn gray rule-test"><i class="fas fa-play"></i> 测试</button>
+            <button class="btn red rule-del"><i class="fas fa-trash"></i> 删除</button>
+          </div>
+        `;
+            div.querySelector('.rule-enable').addEventListener('change', (e) => {
+                r.enabled = e.target.checked;
+            });
+            div.querySelector('.rule-del').addEventListener('click', () => {
+                rules = rules.filter(x => x.id !== r.id);
+                renderRuleList();
+            });
+            div.querySelector('.rule-test').addEventListener('click', () => {
+                evaluateSingleRule(r, true);
+            });
+            list.appendChild(div);
+        });
+    }
+
+    function actuatorName(type) {
+        const map = {
+            bulb: '灯泡',
+            buzzer: '蜂鸣器',
+            fan: '风扇',
+            pump: '水泵',
+            airbag: '气囊',
+            motor: '马达',
+            curtain: '窗帘'
+        };
+        return map[type] || type;
+    }
+
+    function evaluateRules() {
+        const any = rules.some(r => r.enabled);
+        if (!any) return;
+        rules.forEach(r => evaluateSingleRule(r, false));
+    }
+
+    function evaluateSingleRule(r, force) {
+        if (!r.enabled && !force) return;
+        const now = Date.now();
+        if (!force && now < (r.cooldownUntil || 0)) return;
+
+        // 计算
+        const results = r.conditions.map(c => {
+            const v = lastSensorValues[c.type];
+            if (v == null) return false;
+            switch (c.op) {
+                case '>':
+                    return v > c.val;
+                case '>=':
+                    return v >= c.val;
+                case '<':
+                    return v < c.val;
+                case '<=':
+                    return v <= c.val;
+                case '==':
+                    return v == c.val;
+                default:
+                    return false;
+            }
+        });
+        const ok = r.logic === 'AND' ? results.every(Boolean) : results.some(Boolean);
+        if (ok || force) {
+            // 触发：对全局所有该类型执行器执行
+            const targets = components.filter(c => c.category === 'actuator' && c.type === r.action.target);
+            if (targets.length === 0) {
+                log('规则', `没有可用的目标执行器：${actuatorName(r.action.target)}`);
+                return;
+            }
+            targets.forEach(t => activateActuator(t.type, t.element, r.action.intensity));
+            r.cooldownUntil = now + 1000; // 1s冷却
+            log('规则', `触发：${actuatorName(r.action.target)} × ${targets.length}`);
+        }
+    }
+
+    function exportRulesJSON() {
+        const data = {rules};
+        const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'rules.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        toast('已导出规则');
+    }
+
+    async function onImportRulesFile(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const data = JSON.parse(text);
+            if (Array.isArray(data.rules)) {
+                rules = data.rules;
+                renderRuleList();
+                toast('规则导入成功');
+            }
+            e.target.value = '';
+        } catch (err) {
+            toast('规则导入失败');
+        }
+    }
+
+    // ================ 工具函数 ================
+    function updateAllPortsPositions() {
+        components.forEach(c => updateConnectionPoints(c.id));
+        wires.forEach(w => updateWiresForElement(w.fromComp));
+    }
+
+    const leftSidebar = document.querySelector('.left-sidebar');
+    const leftBtn = document.querySelector('.sidebar-btn');
+
+    leftBtn.addEventListener('click', () => {
+        leftSidebar.classList.toggle('collapsed');
+    });
+    // ================ END 脚本 ================
+</script>
+
+<script>
+    // 保持窗口尺寸变化时端口与连线位置更新
+    window.addEventListener('resize', () => {
+        components.forEach(c => updateConnectionPoints(c.id));
+        wires.forEach(w => {
+            const s = document.querySelector(`.connection-point[data-pid="${w.fromPortPid}"]`);
+            const t = document.querySelector(`.connection-point[data-pid="${w.toPortPid}"]`);
+            if (s && t) {
+                const g = computeWireGeometry(s, t);
+                w.element.style.width = g.length + 'px';
+                w.element.style.left = g.startX + 'px';
+                w.element.style.top = g.startY + 'px';
+                w.element.style.transform = `rotate(${g.angle}deg)`;
+            }
+        });
+    });
+</script>
+<script>
+    // 左侧元件库折叠/展开交互
+    document.querySelectorAll('.lib-section-head').forEach(head => {
+        head.classList.add('collapsed');
+        head.addEventListener('click', () => {
+            head.classList.toggle('collapsed');
+        });
+    });
+    // 默认展开传感器组
+    document.querySelector('[data-toggle="section-sensor"]').classList.remove('collapsed');
+</script>
+<script>
+    document.querySelectorAll('.window-header').forEach(header => {
+        const win = header.closest('.floating-window');
+        let isDrag = false, startX, startY, origX, origY;
+        header.onmousedown = e => {
+            isDrag = true;
+            startX = e.clientX; startY = e.clientY;
+            origX = win.offsetLeft; origY = win.offsetTop;
+            document.onmousemove = e => {
+                if(!isDrag) return;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                win.style.left = origX + dx + 'px';
+                win.style.top = origY + dy + 'px';
+            };
+            document.onmouseup = () => isDrag = false;
+        };
+    });
+
+    document.querySelectorAll('.tag-item').forEach(tag => {
+        tag.onclick = () => {
+            document.querySelectorAll('.floating-window').forEach(w => w.style.display = 'none');
+            document.getElementById(tag.dataset.modal).style.display = 'block';
+        };
+    });
+
+    document.querySelectorAll('.close-btn').forEach(btn => {
+        btn.onclick = () => btn.closest('.floating-window').style.display = 'none';
+    });
+</script>
+<script>
+    // ===============================
+    // 逻辑编辑器双层弹窗流程
+    // ===============================
+
+    // 假设你页面打开逻辑编辑器按钮id叫 open-logic
+    // 如果你按钮id不是这个，把这里改成你的按钮id
+    const openLogicBtn = document.getElementById("open-logic");
+
+    const helpModal  = document.getElementById("logic-help-modal");
+    const logicModal = document.getElementById("logic-modal");
+
+    const closeHelpBtn  = document.getElementById("close-logic-help");
+    const closeLogicBtn = document.getElementById("close-logic");
+
+
+    // 打开逻辑编辑器
+    if(openLogicBtn){
+        openLogicBtn.addEventListener("click",function(){
+
+// 先打开提示弹窗
+            helpModal.classList.add("open");
+
+        });
+    }
+
+
+    // 点击“我知道了”
+    // 关闭提示窗 -> 打开规则编辑器
+    closeHelpBtn.addEventListener("click",function(){
+
+        helpModal.classList.remove("open");
+
+        setTimeout(()=>{
+            logicModal.classList.add("open");
+        },200);
+
+    });
+
+
+    // 点击关闭规则编辑器
+    closeLogicBtn.addEventListener("click",function(){
+
+        logicModal.classList.remove("open");
+
+    });
+
+
+    // 点击遮罩关闭提示窗
+    helpModal.addEventListener("click",function(e){
+
+        if(e.target===helpModal){
+            helpModal.classList.remove("open");
+        }
+
+    });
+
+
+    // 点击遮罩关闭规则编辑器
+    logicModal.addEventListener("click",function(e){
+
+        if(e.target===logicModal){
+            logicModal.classList.remove("open");
+        }
+
+    });
+
+</script>
+
+</body>
+</html>
